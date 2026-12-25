@@ -12,7 +12,7 @@ pip install . openai
 clear
 ```
 
-`openai` is only there because the example app uses it. Use a terminal about 100 columns wide.
+`openai` is only there because the example app uses it. Use a terminal of at least 100 columns and 54 rows.
 
 ## The script
 
@@ -27,7 +27,7 @@ clear
 ## Record it
 
 ```bash
-asciinema rec --window-size 100x40 demo.cast
+asciinema rec --window-size 100x54 demo.cast
 ```
 
 Run the commands above, then press Ctrl-D. Watch it with `asciinema play demo.cast` before you share
