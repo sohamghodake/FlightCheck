@@ -1,4 +1,4 @@
-"""Contract-aware BharatCode mock provider (plan §18).
+"""Contract-aware mock provider: Groq routes and generic OpenAI-shaped ones (plan §18).
 
 Imports only ``flightcheck.core`` (docs/ARCHITECTURE.md §3). ``create_mock_app`` builds the
 FastAPI app (JSON and SSE answers); ``MockServer`` serves it on 127.0.0.1 in a daemon thread.

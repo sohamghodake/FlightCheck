@@ -75,13 +75,13 @@ def test_bad_fixtures_say_they_are_intentionally_flawed() -> None:
         assert "INTENTIONALLY FLAWED FIXTURE" in path.read_text(encoding="utf-8"), path
 
 
-def test_bc_rules_registered_are_001_to_008() -> None:
-    ids = [rule_id for rule_id in load_builtin_rules() if rule_id.startswith("FC-BC-")]
-    assert ids == [f"FC-BC-00{n}" for n in range(1, 9)]
+def test_retired_rule_ids_are_never_reused() -> None:
+    # FC-BC-001…009 belonged to BharatCode (ADR-012, ADR-040).
+    assert not [rule_id for rule_id in load_builtin_rules() if rule_id.startswith("FC-BC-")]
 
 
 def test_gen_and_sec_rules_registered() -> None:
-    ids = [rule_id for rule_id in load_builtin_rules() if rule_id[:6] not in ("FC-BC-", "FC-GQ-")]
+    ids = [rule_id for rule_id in load_builtin_rules() if not rule_id.startswith("FC-GQ-")]
     assert ids == [f"FC-GEN-00{n}" for n in range(1, 8)] + ["FC-SEC-001", "FC-SEC-002"]
 
 
@@ -98,26 +98,20 @@ def test_heuristic_rules_are_at_most_medium_and_say_not_observed(report: Report)
             assert "observed in" in finding.message
 
 
-def test_fc_bc_007_is_a_hypothesis(report: Report) -> None:
-    found = [f for f in report.findings if f.rule_id == "FC-BC-007"]
-    assert found and all(f.kind.value == "hypothesis" for f in found)
-    assert all("[UNVERIFIED]" in f.message for f in found)
-
-
 def test_findings_carry_doc_source_remediation_and_redacted_excerpt(report: Report) -> None:
     for finding in report.findings:
-        if not finding.rule_id.startswith("FC-BC-"):
+        if not finding.rule_id.startswith("FC-GQ-"):
             continue
-        assert finding.doc_url == "https://bharatcode.ai/build"
+        assert finding.doc_url and finding.doc_url.startswith("https://")
         assert finding.remediation
         source = [e for e in finding.evidence if e.type == "source"]
         assert source and source[0].excerpt
-        assert finding.provider == "bharatcode"
+        assert finding.provider == "groq"
 
 
 def test_gen_and_sec_findings_carry_remediation_and_excerpt(report: Report) -> None:
     for finding in report.findings:
-        if finding.rule_id.startswith("FC-BC-"):
+        if finding.rule_id.startswith("FC-GQ-"):
             continue
         assert finding.remediation
         source = [e for e in finding.evidence if e.type == "source"]
@@ -128,8 +122,8 @@ def test_excerpt_is_redacted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     secret = "sk-" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6"
     (tmp_path / "app.py").write_text(
         "from openai import OpenAI\n"
-        'client = OpenAI(base_url="https://bharatcode.ai/api/model/v1")\n'
-        f'client.responses.create(model="qwen-3.8-27b", input="hi", store=True, '
+        'client = OpenAI(base_url="https://api.groq.com/openai/v1")\n'
+        f'client.responses.create(model="openai/gpt-oss-20b", input="hi", store=True, '
         f'metadata={{"k": "{secret}"}})\n',
         encoding="utf-8",
     )
@@ -141,14 +135,14 @@ def test_excerpt_is_redacted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
 # --- FC-GEN/FC-SEC edge cases (plan §27 Phase 4 item 15) --------------------------------------
 
-BC_HEAD = (
+GROQ_HEAD = (
     "from openai import OpenAI\n"
-    'client = OpenAI(base_url="https://bharatcode.ai/api/model/v1", timeout=30.0)\n'
+    'client = OpenAI(base_url="https://api.groq.com/openai/v1", timeout=30.0)\n'
 )
 
 
 def _rules(tmp_path: Path, body: str, *rule_ids: str) -> list[tuple[str, int, str]]:
-    (tmp_path / "a.py").write_text(BC_HEAD + body, encoding="utf-8")
+    (tmp_path / "a.py").write_text(GROQ_HEAD + body, encoding="utf-8")
     request = ScanRequest(root=tmp_path, rule_ids=list(rule_ids) or None)
     found = run_scan(request, FlightCheckConfig()).findings
     return [(f.rule_id, f.location.line, f.confidence.value) for f in found]
@@ -199,8 +193,8 @@ def test_responses_stream_context_manager_loop(tmp_path: Path) -> None:
 
 
 def test_short_key_is_masked_in_every_excerpt(tmp_path: Path) -> None:
-    body = 'other = OpenAI(base_url="https://bharatcode.ai/api/model/v1", api_key="k9")\n'
-    (tmp_path / "a.py").write_text(BC_HEAD + body, encoding="utf-8")
+    body = 'other = OpenAI(base_url="https://api.groq.com/openai/v1", api_key="k9")\n'
+    (tmp_path / "a.py").write_text(GROQ_HEAD + body, encoding="utf-8")
     report = run_scan(ScanRequest(root=tmp_path), FlightCheckConfig())
     assert {"FC-SEC-001", "FC-GEN-005"} <= {f.rule_id for f in report.findings}
     assert '"k9"' not in report.model_dump_json()

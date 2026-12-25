@@ -17,11 +17,11 @@ import httpx2
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from flightcheck.core.config import BHARATCODE_BASE_URL, ProviderConfig, RetryPolicy
+from flightcheck.core.config import FlightCheckConfig, ProviderConfig
 from flightcheck.mock.app import create_mock_app
 from flightcheck.mock.faults import FaultScript, MockAction, MockStep
 from flightcheck.mock.recorder import TrafficRecorder
-from flightcheck.providers.bharatcode import BharatCodeAdapter
+from flightcheck.providers.groq import GroqAdapter
 
 FAKE_KEY = "fc-test-key-not-a-secret"
 _SKIP_REQUEST_HEADERS = {"host", "content-length", "transfer-encoding"}
@@ -99,13 +99,13 @@ def raw_transport(
 def make_config(
     api_key: str | None = FAKE_KEY, *, max_attempts: int = 3, **overrides: object
 ) -> ProviderConfig:
-    return ProviderConfig(
-        name="bharatcode",
-        kind="bharatcode",
-        base_url=BHARATCODE_BASE_URL,
-        api_key=SecretStr(api_key) if api_key is not None else None,
-        retry=RetryPolicy(max_attempts=max_attempts),
-        **overrides,  # type: ignore[arg-type]
+    base = FlightCheckConfig().providers["groq"]
+    return base.model_copy(
+        update={
+            "api_key": SecretStr(api_key) if api_key is not None else None,
+            "retry": base.retry.model_copy(update={"max_attempts": max_attempts}),
+            **overrides,
+        }
     )
 
 
@@ -116,9 +116,9 @@ class Sleeps(list[float]):
 
 def make_adapter(
     transport: httpx2.BaseTransport, *, api_key: str | None = FAKE_KEY, max_attempts: int = 3
-) -> tuple[BharatCodeAdapter, Sleeps]:
+) -> tuple[GroqAdapter, Sleeps]:
     sleeps = Sleeps()
-    adapter = BharatCodeAdapter(
+    adapter = GroqAdapter(
         make_config(api_key, max_attempts=max_attempts),
         transport=transport,
         sleep=sleeps,

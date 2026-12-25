@@ -49,9 +49,7 @@ def test_builtin_groq_profile_has_the_contract_defaults(tmp_path: Path) -> None:
         30.0,
     )
     assert groq.api_key is None
-    # BharatCode stays the explain provider until G5 (ADR-035).
-    assert config.explain.provider == "bharatcode"
-    assert config.providers["bharatcode"].kind == "bharatcode"
+    assert config.explain.provider == "groq"
 
 
 @pytest.mark.parametrize(
@@ -90,7 +88,6 @@ def test_groq_key_is_read_from_env_and_registered_for_redaction(tmp_path: Path) 
     assert FAKE_GROQ_KEY not in config.model_dump_json()
     # Registered as an exact value, which wins over the gsk_ pattern ("gsk_…[REDACTED]").
     assert redact(f"x{FAKE_GROQ_KEY}y", environ=NO_ENV) == "x[REDACTED]y"
-    assert config.api_key_for("bharatcode") is None
 
 
 def test_groq_key_in_flightcheck_toml_is_rejected(tmp_path: Path) -> None:

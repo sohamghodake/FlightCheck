@@ -5,7 +5,8 @@ Order of application in :func:`redact`:
 1. Exact values registered at runtime with :func:`register_secret` → ``[REDACTED]``.
 2. Exact values of environment variables whose name looks secret (key, token, secret,
    password) and whose value is at least 8 characters → ``[REDACTED:<ENV_NAME>]``.
-3. Pattern rules (BharatCode ``bc_live_`` keys, Groq ``gsk_`` keys, ``sk-`` keys, bearer
+3. Pattern rules (``bc_live_`` keys, which old reports and code can still hold, Groq
+   ``gsk_`` keys, ``sk-`` keys, bearer
    tokens, ``api_key=...``-style assignments). The ``gsk_`` prefix comes from the
    placeholders in Groq's security guide (docs/GROQ_CONTRACT.md A4; ADR-036).
 

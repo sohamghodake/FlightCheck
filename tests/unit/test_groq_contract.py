@@ -11,7 +11,6 @@ from flightcheck.core.contract import (
     groq_chat_contract_violations,
     groq_reasoning_violation,
     groq_responses_contract_violations,
-    responses_contract_violations,
 )
 from flightcheck.scanner.rules import groq as gq
 
@@ -115,12 +114,3 @@ def test_responses_violations_flag_observed_effects() -> None:
 )
 def test_responses_bodies_groq_does_not_reject(body: dict) -> None:
     assert groq_responses_contract_violations(body) == []
-
-
-def test_bharatcode_contract_is_unchanged() -> None:
-    found = responses_contract_violations({"store": True, "tools": [{"type": "browser_search"}]})
-    assert [(v.field, v.code) for v in found] == [
-        ("store", "unsupported_parameter"),
-        ("tools", "unsupported_tool_type"),
-    ]
-    assert all(v.status_documented for v in found)

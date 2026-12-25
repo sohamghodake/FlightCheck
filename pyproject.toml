@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "flightcheck"
 version = "0.1.0"
-description = "Local-first CLI that checks Python AI apps for BharatCode API integration mistakes."
+description = "Local-first CLI that finds Groq API integration mistakes in Python AI apps."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Soham Ghodake" }]

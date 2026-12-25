@@ -22,7 +22,7 @@ from flightcheck.reporting.json_report import REPORT_FILENAME
 from flightcheck.runtime import harness
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = REPO_ROOT / "tests" / "fixtures" / "apps" / "bc_bad_no_resilience"
+FIXTURE = REPO_ROOT / "tests" / "fixtures" / "apps" / "groq_bad_no_retry"
 OUTSIDE_TEXT = "outside-" + "MARKER-0042"  # must never be read into any output
 runner = CliRunner()
 
@@ -173,7 +173,7 @@ def test_snippet_paths_outside_repo_are_never_read(
     }[kind]
     tampered = _retarget(report, path)
     result = _invoke(
-        "explain", str(tampered), "--llm", "bharatcode", "--context", "snippets",
+        "explain", str(tampered), "--llm", "groq", "--context", "snippets",
         "--repo", str(project), "--dry-run",
     )  # fmt: skip
     assert result.exit_code == 0, result.output
@@ -192,7 +192,7 @@ def test_ai_patch_for_a_path_that_was_not_sent_is_rejected(
     report = _scan_report(project, tmp_path / "out")
 
     def respond(self: FakeLLM, request: Any) -> str:
-        document = json.loads(str(request.input))
+        document = json.loads(request.messages[1]["content"])
         items = []
         for group in document["groups"]:
             item = FakeLLM._explain(group).model_dump()

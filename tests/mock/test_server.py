@@ -36,7 +36,7 @@ def test_binds_loopback_only_and_serves() -> None:
         assert server.host == "127.0.0.1"
         assert server._socket is not None
         assert server._socket.getsockname()[0] == "127.0.0.1"
-        assert server.base_url == f"http://127.0.0.1:{server.port}/api/model/v1"
+        assert server.base_url == f"http://127.0.0.1:{server.port}/v1"
         resp = http.get(f"{server.base_url}/models", headers=AUTH)
         assert resp.status_code == 200 and resp.headers["x-request-id"] == "fc_mock_1"
         assert [e.endpoint for e in server.recorder.list()] == ["models"]
@@ -61,7 +61,7 @@ def test_two_servers_in_one_process() -> None:
     two = MockServer(FaultScript(steps=[MockStep(id="b", action=MockAction.HTTP_ERROR)]))
     with one, two, client() as http:
         assert one.port != two.port
-        body = {"model": "qwen-3.8-27b", "input": "hi", "store": False}
+        body = {"model": "fc-test-model", "input": "hi", "store": False}
         r1 = http.post(f"{one.base_url}/responses", json=body, headers=AUTH)
         r2 = http.post(f"{two.base_url}/responses", json=body, headers=AUTH)
         assert (r1.status_code, r2.status_code) == (200, 503)
@@ -73,7 +73,7 @@ def test_two_servers_in_one_process() -> None:
 def test_streams_over_a_real_socket() -> None:
     script = FaultScript(steps=[MockStep(id="k", action=MockAction.KEEPALIVE_STREAM)])
     with MockServer(script, fake_key=FAKE) as server, client() as http:
-        body = {"model": "qwen-3.8-27b", "input": "hi", "store": False, "stream": True}
+        body = {"model": "fc-test-model", "input": "hi", "store": False, "stream": True}
         with http.stream("POST", f"{server.base_url}/responses", json=body, headers=AUTH) as r:
             assert r.headers["content-type"].startswith("text/event-stream")
             raw = b"".join(r.iter_bytes())
@@ -90,7 +90,7 @@ def test_stop_with_open_stream_returns_quickly() -> None:
     )
     server = MockServer(script, fake_key=FAKE).start()
     http = client()
-    body = {"model": "qwen-3.8-27b", "input": "hi", "store": False, "stream": True}
+    body = {"model": "fc-test-model", "input": "hi", "store": False, "stream": True}
     with http.stream("POST", f"{server.base_url}/responses", json=body, headers=AUTH) as r:
         next(r.iter_bytes())
         started = time.monotonic()

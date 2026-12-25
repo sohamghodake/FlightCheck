@@ -30,6 +30,7 @@ RUNTIME_DIR = SRC / "runtime"
 POSIX = os.name != "nt"
 
 PLANTED = {
+    "GROQ_API_KEY": "gsk_" + "REALKEY00000000000000000001",
     "BHARATCODE_API_KEY": "bc_live_REALKEY0000000000000001",
     "OPENAI_API_KEY": "sk-realopenaikey0000000000001",
     "AWS_SECRET_ACCESS_KEY": "awsSecretPlanted0000000000001",
@@ -92,7 +93,7 @@ def test_fake_keys_are_fresh_and_marked() -> None:
 def test_child_env_drops_everything_outside_the_allowlist() -> None:
     absolute_path = os.pathsep.join([str(Path(sys.executable).parent), "/usr/bin", "/bin"])
     parent = _parent_env(SOME_OTHER="x", PYTHONSTARTUP="/evil.py", PATH=absolute_path)
-    env = build_child_env(parent, _config(), "http://127.0.0.1:9/api/model/v1", "fc_fake_key_1")
+    env = build_child_env(parent, _config(), "http://127.0.0.1:9/v1", "fc_fake_key_1")
     for name, value in PLANTED.items():
         if name.upper() in ("HTTP_PROXY",):
             continue  # replaced by the egress guard, checked below
@@ -119,12 +120,13 @@ def test_child_env_makes_relative_path_entries_absolute(tmp_path: Path) -> None:
 
 def test_child_env_sets_overrides_for_every_listed_variable() -> None:
     config = _config(base_url_env=["A_URL", "B_URL"], api_key_env=["A_KEY", "B_KEY"])
-    env = build_child_env(_parent_env(), config, "http://127.0.0.1:5/api/model/v1", "fc_fake_key_z")
-    assert env["A_URL"] == env["B_URL"] == "http://127.0.0.1:5/api/model/v1"
+    env = build_child_env(_parent_env(), config, "http://127.0.0.1:5/v1", "fc_fake_key_z")
+    assert env["A_URL"] == env["B_URL"] == "http://127.0.0.1:5/v1"
     assert env["A_KEY"] == env["B_KEY"] == "fc_fake_key_z"
     default = build_child_env(_parent_env(), _config(), "http://u", "fc_fake_key_y")
-    assert default["BHARATCODE_BASE_URL"] == default["OPENAI_BASE_URL"] == "http://u"
-    assert default["BHARATCODE_API_KEY"] == default["OPENAI_API_KEY"] == "fc_fake_key_y"
+    assert default["OPENAI_BASE_URL"] == "http://u"
+    assert "BHARATCODE_API_KEY" not in default and "GROQ_API_KEY" not in default
+    assert default["OPENAI_API_KEY"] == "fc_fake_key_y"
 
 
 def test_child_env_keeps_pythonpath_only_when_set() -> None:
@@ -202,13 +204,13 @@ def test_child_sees_only_the_scrubbed_env_and_secrets_never_reach_apprun(tmp_pat
         """,
     )
     parent = _parent_env()
-    env = build_child_env(parent, _config(), "http://127.0.0.1:1/api/model/v1", "fc_fake_key_t")
+    env = build_child_env(parent, _config(), "http://127.0.0.1:1/v1", "fc_fake_key_t")
     run = run_app(["python", script.name, "bc_live_INARGV00000001"], tmp_path, env, "", 20)
     assert run.exit_code == 0, run.stderr_excerpt
     names = {line.split("=", 1)[0] for line in run.stdout_excerpt.splitlines() if "=" in line}
     allowed = set(harness.ENV_ALLOWLIST) | {
-        "PYTHONIOENCODING", "BHARATCODE_BASE_URL", "OPENAI_BASE_URL", "BHARATCODE_API_KEY",
-        "OPENAI_API_KEY", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+        "PYTHONIOENCODING", "OPENAI_BASE_URL", "OPENAI_API_KEY",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
     }  # fmt: skip
     # The OS may add a few process variables (e.g. __CF_USER_TEXT_ENCODING on macOS).
     extra = {n for n in names - allowed if not n.startswith("__")}
@@ -221,7 +223,7 @@ def test_child_sees_only_the_scrubbed_env_and_secrets_never_reach_apprun(tmp_pat
     assert "bc_live_PRINTEDBYCHILD0001" not in run.stdout_excerpt
     assert "bc_live_INARGV00000001" not in " ".join(run.command)
     # The child got the fake key (shown redacted: the api_key=... pattern masks any value).
-    assert "OPENAI_API_KEY=" in run.stdout_excerpt and "BHARATCODE_BASE_URL=http://127.0.0.1:1" in (
+    assert "OPENAI_API_KEY=" in run.stdout_excerpt and "OPENAI_BASE_URL=http://127.0.0.1:1" in (
         run.stdout_excerpt
     )
 
@@ -327,15 +329,15 @@ def test_egress_guard_lets_the_sdk_reach_the_mock_and_blocks_other_hosts(tmp_pat
         import os, time
         import openai
         from openai import OpenAI
-        local = OpenAI(base_url=os.environ["BHARATCODE_BASE_URL"],
-                       api_key=os.environ["BHARATCODE_API_KEY"], max_retries=0)
-        answer = local.responses.create(model="qwen-3.8-27b", input="hi", store=False)
+        local = OpenAI(base_url=os.environ["OPENAI_BASE_URL"],
+                       api_key=os.environ["OPENAI_API_KEY"], max_retries=0)
+        answer = local.responses.create(model="fc-test-model", input="hi", store=False)
         print("LOCAL", answer.output_text)
         far = OpenAI(base_url="https://flightcheck-egress-test.invalid/v1", api_key="x",
                      max_retries=0, timeout=10)
         started = time.monotonic()
         try:
-            far.responses.create(model="qwen-3.8-27b", input="hi", store=False)
+            far.responses.create(model="fc-test-model", input="hi", store=False)
             print("REMOTE_REACHED")
         except openai.APIConnectionError as exc:
             took = round(time.monotonic() - started, 1)

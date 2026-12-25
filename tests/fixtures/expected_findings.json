@@ -2,550 +2,6 @@
   "_comment": "Exact expected findings per fixture file, relative to 'root'. Every .py file under root must be listed; an empty list means no findings. Every entry was checked by hand against the fixture source. Used by tests/scanner/test_rules_fixtures.py, tests/scanner/test_fixture_suite.py and scripts/eval_fixtures.py.",
   "root": "tests/fixtures/rules",
   "files": {
-    "FC-BC-001/bad_raw_post.py": [
-      {
-        "rule_id": "FC-BC-001",
-        "line": 9,
-        "severity": "high",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 9,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-001/bad_store_true.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-001",
-        "line": 14,
-        "severity": "high",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-001/good_other_provider.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 5,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-SEC-001",
-        "line": 5,
-        "severity": "high",
-        "confidence": "medium",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 9,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-001/good_store_false.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-001/good_store_variable.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-002/bad_literal_id.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-002",
-        "line": 14,
-        "severity": "high",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-002/bad_variable_id.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-002",
-        "line": 14,
-        "severity": "high",
-        "confidence": "medium",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-002/good_absent.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-002/good_none.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-003/bad_one_hop.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-003",
-        "line": 17,
-        "severity": "high",
-        "confidence": "medium",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 17,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-003/bad_web_search.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-003",
-        "line": 14,
-        "severity": "high",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-003/good_dynamic_tools.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 18,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-003/good_function_tool.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 28,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-004/bad_background.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-004",
-        "line": 14,
-        "severity": "high",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-004/good_background.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 18,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-005/bad_chat_64000.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-005",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-005/bad_responses_64000.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-005",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-005/good_budgets.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 23,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 31,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-006/bad_gpt4o.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-006",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-006/bad_pro_only_model.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-006",
-        "line": 14,
-        "severity": "info",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-006/good_documented_model.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-006/good_env_model.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 17,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-007/bad_store_omitted.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-007",
-        "line": 14,
-        "severity": "low",
-        "confidence": "medium",
-        "kind": "hypothesis"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-007/good_star_kwargs.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-007/good_store_false.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-008/bad_input_file.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-BC-008",
-        "line": 14,
-        "severity": "high",
-        "confidence": "medium",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
-    "FC-BC-008/good_text_and_image.py": [
-      {
-        "rule_id": "FC-GEN-005",
-        "line": 7,
-        "severity": "low",
-        "confidence": "high",
-        "kind": "static"
-      },
-      {
-        "rule_id": "FC-GEN-004",
-        "line": 14,
-        "severity": "medium",
-        "confidence": "medium",
-        "kind": "static"
-      }
-    ],
     "FC-GEN-001/bad_content_only.py": [
       {
         "rule_id": "FC-GEN-001",
@@ -699,7 +155,62 @@
         "kind": "static"
       }
     ],
+    "FC-GQ-001/good_other_provider.py": [
+      {
+        "rule_id": "FC-GEN-005",
+        "line": 5,
+        "severity": "low",
+        "confidence": "high",
+        "kind": "static"
+      },
+      {
+        "rule_id": "FC-SEC-001",
+        "line": 5,
+        "severity": "high",
+        "confidence": "medium",
+        "kind": "static"
+      },
+      {
+        "rule_id": "FC-GEN-004",
+        "line": 9,
+        "severity": "medium",
+        "confidence": "medium",
+        "kind": "static"
+      }
+    ],
+    "FC-GQ-001/good_star_kwargs.py": [
+      {
+        "rule_id": "FC-GEN-005",
+        "line": 7,
+        "severity": "low",
+        "confidence": "high",
+        "kind": "static"
+      },
+      {
+        "rule_id": "FC-GEN-004",
+        "line": 14,
+        "severity": "medium",
+        "confidence": "medium",
+        "kind": "static"
+      }
+    ],
     "FC-GQ-001/good_store_false.py": [],
+    "FC-GQ-001/good_store_variable.py": [
+      {
+        "rule_id": "FC-GEN-005",
+        "line": 7,
+        "severity": "low",
+        "confidence": "high",
+        "kind": "static"
+      },
+      {
+        "rule_id": "FC-GEN-004",
+        "line": 14,
+        "severity": "medium",
+        "confidence": "medium",
+        "kind": "static"
+      }
+    ],
     "FC-GQ-002/bad_literal_id.py": [
       {
         "rule_id": "FC-GQ-002",
@@ -714,6 +225,22 @@
         "rule_id": "FC-GQ-002",
         "line": 18,
         "severity": "high",
+        "confidence": "medium",
+        "kind": "static"
+      }
+    ],
+    "FC-GQ-002/good_none.py": [
+      {
+        "rule_id": "FC-GEN-005",
+        "line": 7,
+        "severity": "low",
+        "confidence": "high",
+        "kind": "static"
+      },
+      {
+        "rule_id": "FC-GEN-004",
+        "line": 14,
+        "severity": "medium",
         "confidence": "medium",
         "kind": "static"
       }
@@ -754,6 +281,22 @@
       }
     ],
     "FC-GQ-003/good_builtin_on_gpt_oss.py": [],
+    "FC-GQ-003/good_dynamic_tools.py": [
+      {
+        "rule_id": "FC-GEN-005",
+        "line": 7,
+        "severity": "low",
+        "confidence": "high",
+        "kind": "static"
+      },
+      {
+        "rule_id": "FC-GEN-004",
+        "line": 18,
+        "severity": "medium",
+        "confidence": "medium",
+        "kind": "static"
+      }
+    ],
     "FC-GQ-003/good_function_and_mcp.py": [],
     "FC-GQ-004/bad_unsupported_params.py": [
       {
@@ -1198,55 +741,46 @@
     "_comment": "Fixture apps (plan §25.1), scanned one app directory at a time; paths are relative to the app directory. 'clean': true means the app must produce 0 non-info findings (plan §26.2).",
     "root": "tests/fixtures/apps",
     "items": {
-      "bc_bad_budget_model": {
+      "groq_bad_budget_model": {
         "clean": false,
         "files": {
           "main.py": [
             {
-              "rule_id": "FC-BC-005",
-              "line": 24,
+              "rule_id": "FC-GQ-006",
+              "line": 23,
               "severity": "medium",
-              "confidence": "high",
+              "confidence": "medium",
               "kind": "static"
             },
             {
-              "rule_id": "FC-BC-006",
-              "line": 24,
+              "rule_id": "FC-GQ-005",
+              "line": 26,
               "severity": "medium",
-              "confidence": "medium",
+              "confidence": "high",
               "kind": "static"
             }
           ]
         }
       },
-      "bc_bad_hardcoded_base_url": {
+      "groq_bad_builtin_tools": {
         "clean": false,
         "files": {
           "main.py": []
         }
       },
-      "bc_bad_hosted_tools": {
+      "groq_bad_hardcoded_base_url": {
         "clean": false,
         "files": {
-          "main.py": [
-            {
-              "rule_id": "FC-BC-003",
-              "line": 25,
-              "severity": "high",
-              "confidence": "high",
-              "kind": "static"
-            },
-            {
-              "rule_id": "FC-BC-004",
-              "line": 25,
-              "severity": "high",
-              "confidence": "high",
-              "kind": "static"
-            }
-          ]
+          "main.py": []
         }
       },
-      "bc_bad_no_resilience": {
+      "groq_bad_no_resilience": {
+        "clean": false,
+        "files": {
+          "main.py": []
+        }
+      },
+      "groq_bad_no_retry": {
         "clean": false,
         "files": {
           "main.py": [
@@ -1267,7 +801,42 @@
           ]
         }
       },
-      "bc_bad_secrets": {
+      "groq_bad_previous_response": {
+        "clean": false,
+        "files": {
+          "main.py": [
+            {
+              "rule_id": "FC-GQ-002",
+              "line": 24,
+              "severity": "high",
+              "confidence": "medium",
+              "kind": "static"
+            },
+            {
+              "rule_id": "FC-GQ-002",
+              "line": 27,
+              "severity": "high",
+              "confidence": "medium",
+              "kind": "static"
+            }
+          ]
+        }
+      },
+      "groq_bad_responses_stream": {
+        "clean": false,
+        "files": {
+          "main.py": [
+            {
+              "rule_id": "FC-GEN-003",
+              "line": 26,
+              "severity": "medium",
+              "confidence": "medium",
+              "kind": "static"
+            }
+          ]
+        }
+      },
+      "groq_bad_secrets": {
         "clean": false,
         "files": {
           "main.py": [
@@ -1286,107 +855,6 @@
               "kind": "static"
             }
           ]
-        }
-      },
-      "bc_bad_stateful": {
-        "clean": false,
-        "files": {
-          "main.py": [
-            {
-              "rule_id": "FC-BC-001",
-              "line": 24,
-              "severity": "high",
-              "confidence": "high",
-              "kind": "static"
-            },
-            {
-              "rule_id": "FC-BC-002",
-              "line": 24,
-              "severity": "high",
-              "confidence": "medium",
-              "kind": "static"
-            },
-            {
-              "rule_id": "FC-BC-001",
-              "line": 27,
-              "severity": "high",
-              "confidence": "high",
-              "kind": "static"
-            },
-            {
-              "rule_id": "FC-BC-002",
-              "line": 27,
-              "severity": "high",
-              "confidence": "medium",
-              "kind": "static"
-            }
-          ]
-        }
-      },
-      "bc_bad_stream": {
-        "clean": false,
-        "files": {
-          "main.py": [
-            {
-              "rule_id": "FC-GEN-003",
-              "line": 26,
-              "severity": "medium",
-              "confidence": "medium",
-              "kind": "static"
-            }
-          ]
-        }
-      },
-      "bc_bad_tool_pairing": {
-        "clean": false,
-        "files": {
-          "main.py": [
-            {
-              "rule_id": "FC-GEN-007",
-              "line": 66,
-              "severity": "high",
-              "confidence": "high",
-              "kind": "static"
-            }
-          ]
-        }
-      },
-      "bc_bad_truncation": {
-        "clean": false,
-        "files": {
-          "main.py": [
-            {
-              "rule_id": "FC-GEN-002",
-              "line": 55,
-              "severity": "medium",
-              "confidence": "medium",
-              "kind": "static"
-            }
-          ]
-        }
-      },
-      "bc_good_chat_stream": {
-        "clean": true,
-        "files": {
-          "main.py": []
-        }
-      },
-      "bc_good_responses_tools": {
-        "clean": true,
-        "files": {
-          "main.py": []
-        }
-      },
-      "groq_bad_builtin_tools": {
-        "clean": false,
-        "files": {
-          "main.py": []
-        }
-      },
-      "groq_bad_no_resilience": {
-        "clean": false,
-        "files": {
-          "main.py": []
         }
       },
       "groq_bad_stateful": {
@@ -1424,6 +892,34 @@
           ]
         }
       },
+      "groq_bad_tool_pairing": {
+        "clean": false,
+        "files": {
+          "main.py": [
+            {
+              "rule_id": "FC-GEN-007",
+              "line": 66,
+              "severity": "high",
+              "confidence": "high",
+              "kind": "static"
+            }
+          ]
+        }
+      },
+      "groq_bad_truncation": {
+        "clean": false,
+        "files": {
+          "main.py": [
+            {
+              "rule_id": "FC-GEN-002",
+              "line": 55,
+              "severity": "medium",
+              "confidence": "medium",
+              "kind": "static"
+            }
+          ]
+        }
+      },
       "groq_good_chat_stream": {
         "clean": true,
         "files": {
@@ -1431,6 +927,12 @@
         }
       },
       "groq_good_responses_http": {
+        "clean": true,
+        "files": {
+          "main.py": []
+        }
+      },
+      "groq_good_responses_tools": {
         "clean": true,
         "files": {
           "main.py": []
@@ -1448,6 +950,12 @@
               "kind": "static"
             }
           ]
+        }
+      },
+      "openai_good_chat_tools": {
+        "clean": true,
+        "files": {
+          "main.py": []
         }
       },
       "openai_plain": {

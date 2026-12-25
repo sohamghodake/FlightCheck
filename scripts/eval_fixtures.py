@@ -212,7 +212,7 @@ def gates(result: Evaluation) -> list[tuple[str, str, bool]]:
     """§26.2 gates this script measures: ``(gate, observed value, passed)``."""
     detected = len(result.expected) - len(result.missed)
     dogfood_bad = sum(
-        n for rule, n in result.dogfood.items() if rule.startswith(("FC-BC-", "FC-SEC-"))
+        n for rule, n in result.dogfood.items() if rule.startswith(("FC-GQ-", "FC-SEC-"))
     )
     return [
         (
@@ -226,7 +226,7 @@ def gates(result: Evaluation) -> list[tuple[str, str, bool]]:
             not result.clean_non_info,
         ),
         (
-            "Dogfood `flightcheck scan src/`: 0 FC-BC-* and 0 FC-SEC-*",
+            "Dogfood `flightcheck scan src/`: 0 FC-GQ-* and 0 FC-SEC-*",
             str(dogfood_bad),
             dogfood_bad == 0,
         ),

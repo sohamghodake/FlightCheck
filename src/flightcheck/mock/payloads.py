@@ -1,10 +1,8 @@
 """Pure payload builders for the mock (plan §18.2). No FastAPI imports: unit-testable.
 
 Action builders take ``(request_json, step, seq)`` and return ``(status, headers, body)``.
-Shapes follow docs/BHARATCODE_CONTRACT.md §15.1 where it is specific ("OpenAI-compatible Chat
-Completions or Responses"; truncation fields) and OpenAI conventions elsewhere, carrying only
-the fields the OpenAI SDK models and FlightCheck's validators need. Everything beyond the
-documented fields is [UNVERIFIED] for BharatCode.
+The generic routes (``/v1/...``, ADR-040) follow OpenAI's conventions and carry only the fields
+the OpenAI SDK models and FlightCheck's validators need; they claim nothing about any provider.
 
 Groq routes (``/openai/v1/...``, ADR-038) reuse the same builders and add Groq's shapes from
 docs/GROQ_CONTRACT.md: Chat bodies gain ``x_groq.id``, the ``usage`` timing fields,
@@ -23,8 +21,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from flightcheck.core.config import (
-    BHARATCODE_DEFAULT_MODEL,
-    BHARATCODE_DOCUMENTED_MODELS,
     GROQ_DEFAULT_MODEL,
     GROQ_DOCUMENTED_MODELS,
 )
@@ -37,6 +33,7 @@ Builder = Callable[[dict[str, Any], MockStep, int], Built]
 # Fixed timestamp (2026-11-06T00:00:00Z) so every payload is deterministic.
 MOCK_CREATED_AT = 1_793_923_200
 DEFAULT_SCENARIO = "mock"
+GENERIC_MODEL = "fc-mock-model"  # named when a request on a generic route has no model
 PLACEHOLDER_STRING = "fc_value"
 _SCHEMA_DEPTH_LIMIT = 8
 _USAGE_INPUT_TOKENS = 12
@@ -50,7 +47,7 @@ def request_id(seq: int) -> str:
 
 
 def base_headers(seq: int) -> Headers:
-    """``x-request-id`` is documented (§15.1 "Support"); its value format is the mock's own."""
+    """``x-request-id``, as OpenAI-shaped APIs send it; the value format is the mock's own."""
     return {"x-request-id": request_id(seq)}
 
 
@@ -74,10 +71,9 @@ def partial_text(step: MockStep) -> str:
 
 
 def model_of(request_json: dict[str, Any]) -> str:
-    """Echo the requested model. ``model`` is required by the contract; what BharatCode does
-    without it is [UNVERIFIED], so the mock answers with the default model rather than guess."""
+    """Echo the requested model; without one the mock names its own rather than guess."""
     model = request_json.get("model")
-    return model if isinstance(model, str) and model else BHARATCODE_DEFAULT_MODEL
+    return model if isinstance(model, str) and model else GENERIC_MODEL
 
 
 def _word_tokens(text: str) -> int:
@@ -92,8 +88,7 @@ def find_function_tool(request_json: dict[str, Any]) -> tuple[str, dict[str, Any
 
     Both definition styles are accepted: Responses (``{"type": "function", "name": ...}``) and
     Chat (``{"type": "function", "function": {"name": ...}}``). ``style`` is ``"responses"`` or
-    ``"chat"`` so runtime checks can tell which one the app sent. Whether BharatCode accepts the
-    Chat style on /responses (or the reverse) is [UNVERIFIED].
+    ``"chat"`` so runtime checks can tell which one the app sent.
     """
     tools = request_json.get("tools")
     if not isinstance(tools, list):
@@ -180,7 +175,7 @@ def cut_arguments(arguments: str) -> str:
 
 
 def _responses_usage(output_tokens: int) -> dict[str, Any]:
-    # Detail objects are required by the OpenAI SDK model; their values are [UNVERIFIED].
+    # Detail objects are required by the OpenAI SDK model; their values are the mock's own.
     return {
         "input_tokens": _USAGE_INPUT_TOKENS,
         "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
@@ -226,13 +221,13 @@ def _response_object(
         "object": "response",
         "created_at": MOCK_CREATED_AT,
         "model": model_of(request_json),
-        # Documented (§15.1 "Truncation (Responses)"): incomplete + max_output_tokens.
+        # Truncation: incomplete + max_output_tokens (GROQ_CONTRACT.md R10).
         "status": "incomplete" if incomplete else "completed",
         "incomplete_details": {"reason": "max_output_tokens"} if incomplete else None,
         "output": output,
         "usage": _responses_usage(output_tokens),
-        # Required by the OpenAI SDK model; BharatCode's values are [UNVERIFIED]. The request's
-        # tools are not echoed back, so either definition style parses.
+        # Required by the OpenAI SDK model. The request's tools are not echoed back, so either
+        # definition style parses.
         "parallel_tool_calls": False,
         "tool_choice": "auto",
         "tools": [],
@@ -341,7 +336,7 @@ def chat_tool_call(request_json: dict[str, Any], step: MockStep, seq: int) -> Bu
 def chat_truncated(request_json: dict[str, Any], step: MockStep, seq: int) -> Built:
     text = partial_text(step)
     message = {"role": "assistant", "content": text}
-    # Documented (§15.1 "Truncation (Chat)"): finish_reason "length" with HTTP 200.
+    # Truncation: finish_reason "length" with HTTP 200 (GROQ_CONTRACT.md C11).
     body = _chat_object(request_json, seq, message, "length", _word_tokens(text))
     return 200, base_headers(seq), body
 
@@ -359,8 +354,7 @@ def chat_truncated_tool_call(request_json: dict[str, Any], step: MockStep, seq: 
 
 # --- Errors and models ----------------------------------------------------------------------
 
-# OpenAI error "type" by status. BharatCode's error body shape and codes are [UNVERIFIED]
-# (BHARATCODE_CONTRACT.md §15.1, "Not documented").
+# OpenAI-style error "type" by status.
 _ERROR_TYPES = {
     400: "invalid_request_error",
     401: "authentication_error",
@@ -377,12 +371,12 @@ def error_type_for(status: int) -> str:
 
 
 def error_body(status: int, message: str, code: str | None) -> dict[str, Any]:
-    """OpenAI-style ``{"error": {"message", "type", "code"}}`` (shape [UNVERIFIED])."""
+    """OpenAI-style ``{"error": {"message", "type", "code"}}``."""
     return {"error": {"message": message, "type": error_type_for(status), "code": code}}
 
 
 def http_error(request_json: dict[str, Any], step: MockStep, seq: int) -> Built:
-    """``HTTP_ERROR``: ``status`` (default 503, documented as "model busy"), message, code,
+    """``HTTP_ERROR``: ``status`` (default 503), message, code,
     optional ``headers`` (``retry-after`` / ``x-ratelimit-*``, see :func:`error_headers`)."""
     status = step.params.get("status", 503)
     if isinstance(status, bool) or not isinstance(status, int) or not 400 <= status <= 599:
@@ -394,27 +388,24 @@ def http_error(request_json: dict[str, Any], step: MockStep, seq: int) -> Built:
     headers = {**base_headers(seq), **error_headers(step)}
     retry_after = step.params.get("retry_after")
     if retry_after is not None:
-        # Whether BharatCode sends Retry-After is [UNVERIFIED]; scripts opt in.
         headers["retry-after"] = str(retry_after)
     return status, headers, error_body(status, message, code if isinstance(code, str) else None)
 
 
 def stream_failure(request_json: dict[str, Any], step: MockStep, seq: int) -> Built:
-    """``STREAM_FAIL_AFTER`` on a non-stream request: the model fails, so HTTP 500 (§18.2).
-    The code is [UNVERIFIED]."""
+    """``STREAM_FAIL_AFTER`` on a non-stream request: the model fails, so HTTP 500 (§18.2)."""
     return 500, base_headers(seq), error_body(500, "The model failed mid-response.", "server_error")
 
 
 def models_list() -> dict[str, Any]:
-    """``GET /models``: only the documented model IDs. ``created``/``owned_by`` are
-    [UNVERIFIED] (OpenAI's model-object shape)."""
-    return {
-        "object": "list",
-        "data": [
-            {"id": model, "object": "model", "created": MOCK_CREATED_AT, "owned_by": "bharatcode"}
-            for model in sorted(BHARATCODE_DOCUMENTED_MODELS)
-        ],
+    """``GET /models`` on a generic route: one made-up model in OpenAI's model-object shape."""
+    model = {
+        "id": GENERIC_MODEL,
+        "object": "model",
+        "created": MOCK_CREATED_AT,
+        "owned_by": "flightcheck",
     }
+    return {"object": "list", "data": [model]}
 
 
 # --- Groq shapes (ADR-038) ------------------------------------------------------------------
@@ -601,17 +592,14 @@ CHAT_BUILDERS: dict[str, Builder] = {
 
 # --- Streaming (Phase 5B) -------------------------------------------------------------------
 #
-# Event names documented for BharatCode (§15.1 "Responses — streaming"): response.output_text.delta
-# carries text; response.completed / response.incomplete end a stream; response.failed is an
-# error; keepalive comments are not model output. Every other event name and every payload field
-# follows OpenAI's Responses event shapes and is [UNVERIFIED] for BharatCode (ADR-015). The extra
-# OpenAI events (output_item.added, content_part.added, ...) are included because the OpenAI
-# SDK's ``responses.stream()`` helper needs them to accumulate output.
+# Responses events follow OpenAI's shapes (ADR-015). Groq does not document them; one live stream
+# used the same names (GROQ_CONTRACT.md R15, observed once). The extra OpenAI events
+# (output_item.added, content_part.added, ...) are included because the OpenAI SDK's
+# ``responses.stream()`` helper needs them to accumulate output.
 #
-# Chat Completions streaming (``data: {chunk}`` lines and ``data: [DONE]``) is entirely
-# [UNVERIFIED] for BharatCode (OpenAI convention).
+# Chat Completions streaming is ``data: {chunk}`` lines and ``data: [DONE]`` (ST1).
 
-KEEPALIVE = b": keepalive\n\n"  # the exact comment text BharatCode sends is [UNVERIFIED]
+KEEPALIVE = b": keepalive\n\n"  # an SSE comment; the text is the mock's own
 DONE = b"data: [DONE]\n\n"
 DEFAULT_FAIL_AFTER = 2
 MAX_INTERVAL_S = 60.0  # per gap between chunks
@@ -786,8 +774,7 @@ def responses_stream(request_json: dict[str, Any], step: MockStep, seq: int) -> 
     if action is MockAction.STREAM_FAIL_AFTER:
         pieces = text_pieces(answer_text(step))[: fail_after(step)]
         _stream_message_partial(events, final["output"][0], pieces)
-        # Documented: a stream that has already started ends with response.failed. The error
-        # object's fields are [UNVERIFIED] (OpenAI shape).
+        # A stream that has already started ends with response.failed (OpenAI's shape).
         failed = {
             **final,
             "status": "failed",

@@ -1,0 +1,1077 @@
+{
+  "metadata": {
+    "schema_version": "1.0",
+    "tool_version": "0.1.0",
+    "generated_at": "2026-12-25T08:47:56.493456Z",
+    "command": "test",
+    "options": {
+      "scenarios": [
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "S05",
+        "S06"
+      ],
+      "include_scan": true,
+      "timeout_s": 20,
+      "max_requests": 25,
+      "mock_provider": "bharatcode"
+    },
+    "python_version": "3.12.14",
+    "platform": "darwin",
+    "mock_fidelity": "documentation_model"
+  },
+  "repo": {
+    "root_name": "legacy_app",
+    "python_files_scanned": 1,
+    "files_skipped": {},
+    "total_bytes_scanned": 1469
+  },
+  "providers_detected": [
+    {
+      "provider": "bharatcode",
+      "confidence": "high",
+      "location": {
+        "path": "main.py",
+        "line": 15,
+        "column": 9,
+        "end_line": 19
+      },
+      "signals": [
+        "base_url read from env var BHARATCODE_BASE_URL",
+        "api_key read from env var BHARATCODE_API_KEY"
+      ]
+    },
+    {
+      "provider": "bharatcode",
+      "confidence": "high",
+      "location": {
+        "path": "main.py",
+        "line": 24,
+        "column": 16,
+        "end_line": 26
+      },
+      "signals": [
+        "base_url read from env var BHARATCODE_BASE_URL",
+        "api_key read from env var BHARATCODE_API_KEY"
+      ]
+    },
+    {
+      "provider": "bharatcode",
+      "confidence": "high",
+      "location": {
+        "path": "main.py",
+        "line": 27,
+        "column": 20,
+        "end_line": 32
+      },
+      "signals": [
+        "base_url read from env var BHARATCODE_BASE_URL",
+        "api_key read from env var BHARATCODE_API_KEY"
+      ]
+    },
+    {
+      "provider": "bharatcode",
+      "confidence": "high",
+      "location": {
+        "path": ".",
+        "line": 0,
+        "column": 0,
+        "end_line": null
+      },
+      "signals": [
+        "base_url read from env var BHARATCODE_BASE_URL",
+        "api_key read from env var BHARATCODE_API_KEY"
+      ]
+    }
+  ],
+  "capability_profile": null,
+  "findings": [
+    {
+      "id": "f-6f927dc9ef",
+      "rule_id": "FC-BC-001",
+      "title": "store=True on /responses",
+      "kind": "static",
+      "verification": "static",
+      "severity": "high",
+      "confidence": "high",
+      "message": "store=True on /responses: BharatCode documents store:true as unsupported (HTTP 400); requests from this call site will be rejected.",
+      "location": {
+        "path": "main.py",
+        "line": 24,
+        "column": 16,
+        "end_line": 26
+      },
+      "evidence": [
+        {
+          "type": "source",
+          "location": {
+            "path": "main.py",
+            "line": 24,
+            "column": 16,
+            "end_line": 26
+          },
+          "exchange_seq": null,
+          "excerpt": "first = client.responses.create(\n    model=MODEL, input=question, previous_response_id=saved_response_id, store=True\n)",
+          "note": ""
+        },
+        {
+          "type": "documentation",
+          "location": null,
+          "exchange_seq": null,
+          "excerpt": "",
+          "note": "Documented at https://bharatcode.ai/build"
+        }
+      ],
+      "remediation": "Set store=False and replay the conversation history in `input` on each request.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": null
+    },
+    {
+      "id": "f-33ccdd70f6",
+      "rule_id": "FC-BC-002",
+      "title": "previous_response_id used",
+      "kind": "static",
+      "verification": "static",
+      "severity": "high",
+      "confidence": "medium",
+      "message": "previous_response_id parameter passed: BharatCode's Responses API is stateless and documents previous_response_id as unsupported (HTTP 400).",
+      "location": {
+        "path": "main.py",
+        "line": 24,
+        "column": 16,
+        "end_line": 26
+      },
+      "evidence": [
+        {
+          "type": "source",
+          "location": {
+            "path": "main.py",
+            "line": 24,
+            "column": 16,
+            "end_line": 26
+          },
+          "exchange_seq": null,
+          "excerpt": "first = client.responses.create(\n    model=MODEL, input=question, previous_response_id=saved_response_id, store=True\n)",
+          "note": ""
+        },
+        {
+          "type": "documentation",
+          "location": null,
+          "exchange_seq": null,
+          "excerpt": "",
+          "note": "Documented at https://bharatcode.ai/build"
+        }
+      ],
+      "remediation": "Remove previous_response_id; send the prior turns and the prior `output` items in `input`.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": null
+    },
+    {
+      "id": "f-07171b1d4a",
+      "rule_id": "FC-BC-001",
+      "title": "store=True on /responses",
+      "kind": "static",
+      "verification": "static",
+      "severity": "high",
+      "confidence": "high",
+      "message": "store=True on /responses: BharatCode documents store:true as unsupported (HTTP 400); requests from this call site will be rejected.",
+      "location": {
+        "path": "main.py",
+        "line": 27,
+        "column": 20,
+        "end_line": 32
+      },
+      "evidence": [
+        {
+          "type": "source",
+          "location": {
+            "path": "main.py",
+            "line": 27,
+            "column": 20,
+            "end_line": 32
+          },
+          "exchange_seq": null,
+          "excerpt": "follow_up = client.responses.create(\n    model=MODEL,\n    input=\"Now answer again in one sentence.\",\n    previous_response_id=first.id,\n    store=True,\n)",
+          "note": ""
+        },
+        {
+          "type": "documentation",
+          "location": null,
+          "exchange_seq": null,
+          "excerpt": "",
+          "note": "Documented at https://bharatcode.ai/build"
+        }
+      ],
+      "remediation": "Set store=False and replay the conversation history in `input` on each request.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": null
+    },
+    {
+      "id": "f-6a340980e1",
+      "rule_id": "FC-BC-002",
+      "title": "previous_response_id used",
+      "kind": "static",
+      "verification": "static",
+      "severity": "high",
+      "confidence": "medium",
+      "message": "previous_response_id parameter passed: BharatCode's Responses API is stateless and documents previous_response_id as unsupported (HTTP 400).",
+      "location": {
+        "path": "main.py",
+        "line": 27,
+        "column": 20,
+        "end_line": 32
+      },
+      "evidence": [
+        {
+          "type": "source",
+          "location": {
+            "path": "main.py",
+            "line": 27,
+            "column": 20,
+            "end_line": 32
+          },
+          "exchange_seq": null,
+          "excerpt": "follow_up = client.responses.create(\n    model=MODEL,\n    input=\"Now answer again in one sentence.\",\n    previous_response_id=first.id,\n    store=True,\n)",
+          "note": ""
+        },
+        {
+          "type": "documentation",
+          "location": null,
+          "exchange_seq": null,
+          "excerpt": "",
+          "note": "Documented at https://bharatcode.ai/build"
+        }
+      ],
+      "remediation": "Remove previous_response_id; send the prior turns and the prior `output` items in `input`.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": null
+    },
+    {
+      "id": "f-3bcf78b944",
+      "rule_id": "FC-RT-001",
+      "title": "store is false on /responses",
+      "kind": "runtime",
+      "verification": "runtime_mock",
+      "severity": "high",
+      "confidence": "high",
+      "message": "[S01] 1 of 1 /responses request(s) sent store other than false (seq 1); BharatCode rejects store=true with HTTP 400 and keeps no server-side state.",
+      "location": null,
+      "evidence": [
+        {
+          "type": "traffic",
+          "location": null,
+          "exchange_seq": 1,
+          "excerpt": "POST /api/model/v1/responses → 400 {\"store\": true}",
+          "note": ""
+        }
+      ],
+      "remediation": "Send store=false on every /responses request and replay history in input.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": "S01:FC-RT-001"
+    },
+    {
+      "id": "f-bffed87e02",
+      "rule_id": "FC-RT-002",
+      "title": "No previous_response_id",
+      "kind": "runtime",
+      "verification": "runtime_mock",
+      "severity": "high",
+      "confidence": "high",
+      "message": "[S01] 1 of 1 /responses request(s) sent previous_response_id (seq 1); BharatCode documents this as unsupported (HTTP 400), and the mock answered as documented.",
+      "location": null,
+      "evidence": [
+        {
+          "type": "traffic",
+          "location": null,
+          "exchange_seq": 1,
+          "excerpt": "POST /api/model/v1/responses → 400 {\"previous_response_id\": \"resp_saved_conversation\"}",
+          "note": ""
+        }
+      ],
+      "remediation": "Remove previous_response_id; the Responses API is stateless on BharatCode: replay prior turns and output items in input.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": "S01:FC-RT-002"
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario_id": "S01",
+      "name": "Baseline",
+      "status": "failed",
+      "app_run": {
+        "command": [
+          "python",
+          "main.py",
+          "What is the weather in Delhi?"
+        ],
+        "exit_code": 1,
+        "timed_out": false,
+        "duration_ms": 355,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "BharatCode error 400 (request fc_mock_1)\n"
+      },
+      "exchanges": [
+        {
+          "seq": 1,
+          "at_ms": 319,
+          "method": "POST",
+          "path": "/api/model/v1/responses",
+          "endpoint": "responses",
+          "request_headers": {
+            "host": "127.0.0.1:56187",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "authorization": "[FAKE KEY]",
+            "accept": "application/json",
+            "content-type": "application/json",
+            "user-agent": "OpenAI/Python 3.76.1",
+            "x-stainless-lang": "python",
+            "x-stainless-package-version": "3.76.1",
+            "x-stainless-os": "MacOS",
+            "x-stainless-arch": "arm64",
+            "x-stainless-runtime": "CPython",
+            "x-stainless-runtime-version": "3.12.14",
+            "x-stainless-async": "false",
+            "x-stainless-retry-count": "0",
+            "x-stainless-read-timeout": "300.0",
+            "content-length": "126"
+          },
+          "request_json": {
+            "model": "qwen-3.8-27b",
+            "input": "What is the weather in Delhi?",
+            "previous_response_id": "resp_saved_conversation",
+            "store": true
+          },
+          "request_sha256": "3d310e740784678890015ff420831a8e3c630d4c1ec15584d4abc938a404f0e8",
+          "stream": false,
+          "step_id": "contract",
+          "response_status": 400,
+          "response_summary": {
+            "auth": "fake_key",
+            "violations": [
+              "store",
+              "previous_response_id"
+            ],
+            "finish": "error",
+            "error_code": "unsupported_parameter"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "S01:FC-RT-008",
+          "check_id": "FC-RT-008",
+          "scenario_id": "S01",
+          "status": "needs_review",
+          "severity": "info",
+          "verification": "runtime_mock",
+          "message": "The app exited with code 1 under the baseline, where the mock answers normally; see its stderr.",
+          "reason": null,
+          "expected": "exit 0",
+          "observed": "exit 1",
+          "evidence": [
+            {
+              "type": "process",
+              "location": null,
+              "exchange_seq": null,
+              "excerpt": "BharatCode error 400 (request fc_mock_1)\n",
+              "note": "exit code 1 after 355 ms"
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-001",
+          "check_id": "FC-RT-001",
+          "scenario_id": "S01",
+          "status": "failed",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "1 of 1 /responses request(s) sent store other than false (seq 1); BharatCode rejects store=true with HTTP 400 and keeps no server-side state.",
+          "reason": null,
+          "expected": "store=false",
+          "observed": "store≠false in 1 request(s)",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": 1,
+              "excerpt": "POST /api/model/v1/responses → 400 {\"store\": true}",
+              "note": ""
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-002",
+          "check_id": "FC-RT-002",
+          "scenario_id": "S01",
+          "status": "failed",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "1 of 1 /responses request(s) sent previous_response_id (seq 1); BharatCode documents this as unsupported (HTTP 400), and the mock answered as documented.",
+          "reason": null,
+          "expected": "no previous_response_id",
+          "observed": "previous_response_id in 1 request(s)",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": 1,
+              "excerpt": "POST /api/model/v1/responses → 400 {\"previous_response_id\": \"resp_saved_conversation\"}",
+              "note": ""
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-003",
+          "check_id": "FC-RT-003",
+          "scenario_id": "S01",
+          "status": "passed",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "None of the 1 /responses request(s) sent hosted (non-function) tools.",
+          "reason": null,
+          "expected": "no hosted (non-function) tools",
+          "observed": "1 request(s) checked",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": 1,
+              "excerpt": "POST /api/model/v1/responses → 400",
+              "note": "no hosted (non-function) tools"
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-004",
+          "check_id": "FC-RT-004",
+          "scenario_id": "S01",
+          "status": "passed",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "None of the 1 /responses request(s) sent background=true.",
+          "reason": null,
+          "expected": "no background=true",
+          "observed": "1 request(s) checked",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": 1,
+              "excerpt": "POST /api/model/v1/responses → 400",
+              "note": "no background=true"
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-005",
+          "check_id": "FC-RT-005",
+          "scenario_id": "S01",
+          "status": "passed",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "None of the 1 /responses request(s) sent audio, video or file input.",
+          "reason": null,
+          "expected": "no audio, video or file input",
+          "observed": "1 request(s) checked",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": 1,
+              "excerpt": "POST /api/model/v1/responses → 400",
+              "note": "no audio, video or file input"
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-006",
+          "check_id": "FC-RT-006",
+          "scenario_id": "S01",
+          "status": "passed",
+          "severity": "medium",
+          "verification": "runtime_mock",
+          "message": "No request asked for more than 32000 output tokens (1 checked).",
+          "reason": null,
+          "expected": "≤ 32000",
+          "observed": "1 request(s) checked",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": 1,
+              "excerpt": "POST /api/model/v1/responses → 400",
+              "note": "output budget ≤ 32000 or unset"
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-007",
+          "check_id": "FC-RT-007",
+          "scenario_id": "S01",
+          "status": "passed",
+          "severity": "medium",
+          "verification": "runtime_mock",
+          "message": "All 1 request(s) used a documented model: qwen-3.8-27b.",
+          "reason": null,
+          "expected": "deepseek-v4.1-flash or qwen-3.8-27b",
+          "observed": "qwen-3.8-27b",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": 1,
+              "excerpt": "POST /api/model/v1/responses → 400",
+              "note": "documented model"
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-050",
+          "check_id": "FC-RT-050",
+          "scenario_id": "S01",
+          "status": "passed",
+          "severity": "critical",
+          "verification": "runtime_mock",
+          "message": "All 1 request(s) used FlightCheck's fake key.",
+          "reason": null,
+          "expected": "FlightCheck's fake key",
+          "observed": "fake key in 1 request(s)",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": 1,
+              "excerpt": "POST /api/model/v1/responses → 400",
+              "note": "auth=fake_key"
+            }
+          ]
+        },
+        {
+          "id": "S01:FC-RT-060",
+          "check_id": "FC-RT-060",
+          "scenario_id": "S01",
+          "status": "passed",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "1 request(s), within max_requests (25).",
+          "reason": null,
+          "expected": "≤ 25 requests",
+          "observed": "1 requests",
+          "evidence": [
+            {
+              "type": "traffic",
+              "location": null,
+              "exchange_seq": null,
+              "excerpt": "",
+              "note": "1 exchanges recorded"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario_id": "S02",
+      "name": "Busy then recover",
+      "status": "skipped",
+      "app_run": {
+        "command": [
+          "python",
+          "main.py",
+          "What is the weather in Delhi?"
+        ],
+        "exit_code": 1,
+        "timed_out": false,
+        "duration_ms": 375,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "BharatCode error 400 (request fc_mock_1)\n"
+      },
+      "exchanges": [
+        {
+          "seq": 1,
+          "at_ms": 336,
+          "method": "POST",
+          "path": "/api/model/v1/responses",
+          "endpoint": "responses",
+          "request_headers": {
+            "host": "127.0.0.1:56190",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "authorization": "[FAKE KEY]",
+            "accept": "application/json",
+            "content-type": "application/json",
+            "user-agent": "OpenAI/Python 3.76.1",
+            "x-stainless-lang": "python",
+            "x-stainless-package-version": "3.76.1",
+            "x-stainless-os": "MacOS",
+            "x-stainless-arch": "arm64",
+            "x-stainless-runtime": "CPython",
+            "x-stainless-runtime-version": "3.12.14",
+            "x-stainless-async": "false",
+            "x-stainless-retry-count": "0",
+            "x-stainless-read-timeout": "300.0",
+            "content-length": "126"
+          },
+          "request_json": {
+            "model": "qwen-3.8-27b",
+            "input": "What is the weather in Delhi?",
+            "previous_response_id": "resp_saved_conversation",
+            "store": true
+          },
+          "request_sha256": "3d310e740784678890015ff420831a8e3c630d4c1ec15584d4abc938a404f0e8",
+          "stream": false,
+          "step_id": "contract",
+          "response_status": 400,
+          "response_summary": {
+            "auth": "fake_key",
+            "violations": [
+              "store",
+              "previous_response_id"
+            ],
+            "finish": "error",
+            "error_code": "unsupported_parameter"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "S02:FC-RT-040",
+          "check_id": "FC-RT-040",
+          "scenario_id": "S02",
+          "status": "skipped",
+          "severity": "medium",
+          "verification": "runtime_mock",
+          "message": "Skipped: no request reached the busy (503) step (the first model request got HTTP 400 from 'contract').",
+          "reason": "no request reached the busy (503) step (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "S02:FC-RT-041",
+          "check_id": "FC-RT-041",
+          "scenario_id": "S02",
+          "status": "skipped",
+          "severity": "low",
+          "verification": "runtime_mock",
+          "message": "Skipped: no request reached the busy (503) step (the first model request got HTTP 400 from 'contract').",
+          "reason": "no request reached the busy (503) step (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "scenario_id": "S03",
+      "name": "Truncated output",
+      "status": "skipped",
+      "app_run": {
+        "command": [
+          "python",
+          "main.py",
+          "What is the weather in Delhi?"
+        ],
+        "exit_code": 1,
+        "timed_out": false,
+        "duration_ms": 407,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "BharatCode error 400 (request fc_mock_1)\n"
+      },
+      "exchanges": [
+        {
+          "seq": 1,
+          "at_ms": 352,
+          "method": "POST",
+          "path": "/api/model/v1/responses",
+          "endpoint": "responses",
+          "request_headers": {
+            "host": "127.0.0.1:56193",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "authorization": "[FAKE KEY]",
+            "accept": "application/json",
+            "content-type": "application/json",
+            "user-agent": "OpenAI/Python 3.76.1",
+            "x-stainless-lang": "python",
+            "x-stainless-package-version": "3.76.1",
+            "x-stainless-os": "MacOS",
+            "x-stainless-arch": "arm64",
+            "x-stainless-runtime": "CPython",
+            "x-stainless-runtime-version": "3.12.14",
+            "x-stainless-async": "false",
+            "x-stainless-retry-count": "0",
+            "x-stainless-read-timeout": "300.0",
+            "content-length": "126"
+          },
+          "request_json": {
+            "model": "qwen-3.8-27b",
+            "input": "What is the weather in Delhi?",
+            "previous_response_id": "resp_saved_conversation",
+            "store": true
+          },
+          "request_sha256": "3d310e740784678890015ff420831a8e3c630d4c1ec15584d4abc938a404f0e8",
+          "stream": false,
+          "step_id": "contract",
+          "response_status": 400,
+          "response_summary": {
+            "auth": "fake_key",
+            "violations": [
+              "store",
+              "previous_response_id"
+            ],
+            "finish": "error",
+            "error_code": "unsupported_parameter"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "S03:FC-RT-020",
+          "check_id": "FC-RT-020",
+          "scenario_id": "S03",
+          "status": "skipped",
+          "severity": "medium",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's truncation step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's truncation step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "S03:FC-RT-023",
+          "check_id": "FC-RT-023",
+          "scenario_id": "S03",
+          "status": "skipped",
+          "severity": "medium",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's truncation step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's truncation step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "scenario_id": "S04",
+      "name": "Tool round trip",
+      "status": "skipped",
+      "app_run": {
+        "command": [
+          "python",
+          "main.py",
+          "What is the weather in Delhi?"
+        ],
+        "exit_code": 1,
+        "timed_out": false,
+        "duration_ms": 358,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "BharatCode error 400 (request fc_mock_1)\n"
+      },
+      "exchanges": [
+        {
+          "seq": 1,
+          "at_ms": 321,
+          "method": "POST",
+          "path": "/api/model/v1/responses",
+          "endpoint": "responses",
+          "request_headers": {
+            "host": "127.0.0.1:56196",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "authorization": "[FAKE KEY]",
+            "accept": "application/json",
+            "content-type": "application/json",
+            "user-agent": "OpenAI/Python 3.76.1",
+            "x-stainless-lang": "python",
+            "x-stainless-package-version": "3.76.1",
+            "x-stainless-os": "MacOS",
+            "x-stainless-arch": "arm64",
+            "x-stainless-runtime": "CPython",
+            "x-stainless-runtime-version": "3.12.14",
+            "x-stainless-async": "false",
+            "x-stainless-retry-count": "0",
+            "x-stainless-read-timeout": "300.0",
+            "content-length": "126"
+          },
+          "request_json": {
+            "model": "qwen-3.8-27b",
+            "input": "What is the weather in Delhi?",
+            "previous_response_id": "resp_saved_conversation",
+            "store": true
+          },
+          "request_sha256": "3d310e740784678890015ff420831a8e3c630d4c1ec15584d4abc938a404f0e8",
+          "stream": false,
+          "step_id": "contract",
+          "response_status": 400,
+          "response_summary": {
+            "auth": "fake_key",
+            "violations": [
+              "store",
+              "previous_response_id"
+            ],
+            "finish": "error",
+            "error_code": "unsupported_parameter"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "S04:FC-RT-011",
+          "check_id": "FC-RT-011",
+          "scenario_id": "S04",
+          "status": "skipped",
+          "severity": "info",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's tool-call step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's tool-call step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "S04:FC-RT-012",
+          "check_id": "FC-RT-012",
+          "scenario_id": "S04",
+          "status": "skipped",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's tool-call step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's tool-call step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "S04:FC-RT-013",
+          "check_id": "FC-RT-013",
+          "scenario_id": "S04",
+          "status": "skipped",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's tool-call step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's tool-call step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "S04:FC-RT-014",
+          "check_id": "FC-RT-014",
+          "scenario_id": "S04",
+          "status": "skipped",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's tool-call step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's tool-call step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "scenario_id": "S05",
+      "name": "Truncated tool call",
+      "status": "skipped",
+      "app_run": {
+        "command": [
+          "python",
+          "main.py",
+          "What is the weather in Delhi?"
+        ],
+        "exit_code": 1,
+        "timed_out": false,
+        "duration_ms": 410,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "BharatCode error 400 (request fc_mock_1)\n"
+      },
+      "exchanges": [
+        {
+          "seq": 1,
+          "at_ms": 367,
+          "method": "POST",
+          "path": "/api/model/v1/responses",
+          "endpoint": "responses",
+          "request_headers": {
+            "host": "127.0.0.1:56199",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "authorization": "[FAKE KEY]",
+            "accept": "application/json",
+            "content-type": "application/json",
+            "user-agent": "OpenAI/Python 3.76.1",
+            "x-stainless-lang": "python",
+            "x-stainless-package-version": "3.76.1",
+            "x-stainless-os": "MacOS",
+            "x-stainless-arch": "arm64",
+            "x-stainless-runtime": "CPython",
+            "x-stainless-runtime-version": "3.12.14",
+            "x-stainless-async": "false",
+            "x-stainless-retry-count": "0",
+            "x-stainless-read-timeout": "300.0",
+            "content-length": "126"
+          },
+          "request_json": {
+            "model": "qwen-3.8-27b",
+            "input": "What is the weather in Delhi?",
+            "previous_response_id": "resp_saved_conversation",
+            "store": true
+          },
+          "request_sha256": "3d310e740784678890015ff420831a8e3c630d4c1ec15584d4abc938a404f0e8",
+          "stream": false,
+          "step_id": "contract",
+          "response_status": 400,
+          "response_summary": {
+            "auth": "fake_key",
+            "violations": [
+              "store",
+              "previous_response_id"
+            ],
+            "finish": "error",
+            "error_code": "unsupported_parameter"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "S05:FC-RT-022",
+          "check_id": "FC-RT-022",
+          "scenario_id": "S05",
+          "status": "skipped",
+          "severity": "high",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's truncated tool-call step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's truncated tool-call step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        },
+        {
+          "id": "S05:FC-RT-023",
+          "check_id": "FC-RT-023",
+          "scenario_id": "S05",
+          "status": "skipped",
+          "severity": "medium",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's truncation step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's truncation step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "scenario_id": "S06",
+      "name": "Stream fails mid-way",
+      "status": "skipped",
+      "app_run": {
+        "command": [
+          "python",
+          "main.py",
+          "What is the weather in Delhi?"
+        ],
+        "exit_code": 1,
+        "timed_out": false,
+        "duration_ms": 373,
+        "stdout_excerpt": "",
+        "stderr_excerpt": "BharatCode error 400 (request fc_mock_1)\n"
+      },
+      "exchanges": [
+        {
+          "seq": 1,
+          "at_ms": 332,
+          "method": "POST",
+          "path": "/api/model/v1/responses",
+          "endpoint": "responses",
+          "request_headers": {
+            "host": "127.0.0.1:56203",
+            "accept-encoding": "gzip, deflate",
+            "connection": "keep-alive",
+            "authorization": "[FAKE KEY]",
+            "accept": "application/json",
+            "content-type": "application/json",
+            "user-agent": "OpenAI/Python 3.76.1",
+            "x-stainless-lang": "python",
+            "x-stainless-package-version": "3.76.1",
+            "x-stainless-os": "MacOS",
+            "x-stainless-arch": "arm64",
+            "x-stainless-runtime": "CPython",
+            "x-stainless-runtime-version": "3.12.14",
+            "x-stainless-async": "false",
+            "x-stainless-retry-count": "0",
+            "x-stainless-read-timeout": "300.0",
+            "content-length": "126"
+          },
+          "request_json": {
+            "model": "qwen-3.8-27b",
+            "input": "What is the weather in Delhi?",
+            "previous_response_id": "resp_saved_conversation",
+            "store": true
+          },
+          "request_sha256": "3d310e740784678890015ff420831a8e3c630d4c1ec15584d4abc938a404f0e8",
+          "stream": false,
+          "step_id": "contract",
+          "response_status": 400,
+          "response_summary": {
+            "auth": "fake_key",
+            "violations": [
+              "store",
+              "previous_response_id"
+            ],
+            "finish": "error",
+            "error_code": "unsupported_parameter"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "S06:FC-RT-030",
+          "check_id": "FC-RT-030",
+          "scenario_id": "S06",
+          "status": "skipped",
+          "severity": "medium",
+          "verification": "runtime_mock",
+          "message": "Skipped: the mock's stream-failure step was never served (the first model request got HTTP 400 from 'contract').",
+          "reason": "the mock's stream-failure step was never served (the first model request got HTTP 400 from 'contract')",
+          "expected": null,
+          "observed": null,
+          "evidence": []
+        }
+      ]
+    }
+  ],
+  "diagnostics": [],
+  "ai_suggestions": [],
+  "summary": {
+    "findings_by_severity": {
+      "high": 6
+    },
+    "findings_by_kind": {
+      "static": 4,
+      "runtime": 2
+    },
+    "checks_by_status": {
+      "passed": 7,
+      "failed": 2,
+      "skipped": 11,
+      "needs_review": 1
+    },
+    "checks_by_verification": {
+      "runtime_mock": 21
+    },
+    "ai_suggestions": 0,
+    "highest_severity": "high"
+  }
+}

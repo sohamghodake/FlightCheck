@@ -79,7 +79,9 @@ def test_catalogue_matches_plan_18_3() -> None:
     assert list(SCENARIOS) == ["S01", "S02", "S03", "S04", "S05", "S06", "S11"]
     assert S02.check_ids == ("FC-RT-040", "FC-RT-041")
     assert S04.check_ids == ("FC-RT-011", "FC-RT-012", "FC-RT-013", "FC-RT-014")
-    assert S01.all_check_ids == ("FC-RT-008", *EVERY_SCENARIO_CHECK_IDS)
+    generic = S01.check_ids_for("openai_compatible")
+    assert generic == ("FC-RT-008", *EVERY_SCENARIO_CHECK_IDS)
+    assert set(generic) < set(S01.check_ids_for("groq"))
     assert all(s.priority == "P0" for s in SCENARIOS.values())
     assert set(KNOWN_SCENARIO_IDS) >= {"S01", "S02", "S02b", "S03", "S05", "S06", "S10"}
 
@@ -108,7 +110,7 @@ def test_script_factories_return_fresh_scripts() -> None:
 
 
 def test_run_test_without_consent_raises_before_anything_starts(no_execution: None) -> None:
-    root = APPS / "bc_good_responses_tools"
+    root = APPS / "groq_good_responses_tools"
     with pytest.raises(ConsentRequiredError) as info:
         orchestrator.run_test(TestRequest(root=root, allow_exec=False), load_config(root))
     assert "--allow-exec" in (info.value.hint or "")
@@ -128,7 +130,7 @@ def test_missing_test_section_is_a_config_error(tmp_path: Path, no_execution: No
 
 def test_unknown_scenario_is_a_config_error(no_execution: None) -> None:
     with pytest.raises(ConfigError, match="S99"):
-        run(APPS / "bc_good_responses_tools", ["S01", "S99"])
+        run(APPS / "groq_good_responses_tools", ["S01", "S99"])
 
 
 def test_cwd_outside_the_root_is_refused(tmp_path: Path, no_execution: None) -> None:
@@ -139,7 +141,7 @@ def test_cwd_outside_the_root_is_refused(tmp_path: Path, no_execution: None) -> 
 
 def test_p1_scenarios_become_diagnostics_not_results(no_execution: None) -> None:
     # S03/S05/S06 became real scenarios in Phase 7B (tests/runtime/test_scenarios_7b.py).
-    report = run(APPS / "bc_good_responses_tools", ["S02b", "S07", "S08", "S09", "S10"])
+    report = run(APPS / "groq_good_responses_tools", ["S02b", "S07", "S08", "S09", "S10"])
     assert report.scenarios == []
     notes = [d for d in report.diagnostics if d.code == "scenario_not_implemented"]
     assert [n.message.split()[1] for n in notes] == ["S02b", "S07", "S08", "S09", "S10"]
@@ -147,7 +149,7 @@ def test_p1_scenarios_become_diagnostics_not_results(no_execution: None) -> None
 
 
 def test_hardcoded_base_url_never_runs_and_skips_every_check(no_execution: None) -> None:
-    report = run(APPS / "bc_bad_hardcoded_base_url", SCENARIO_IDS)
+    report = run(APPS / "groq_bad_hardcoded_base_url", SCENARIO_IDS)
     assert [s.scenario_id for s in report.scenarios] == SCENARIO_IDS
     for scenario in report.scenarios:
         assert scenario.status is CheckStatus.SKIPPED and scenario.app_run is None
@@ -163,7 +165,7 @@ def test_preflight_ignores_env_and_local_base_urls(tmp_path: Path) -> None:
     code = """
     import os
     from openai import OpenAI
-    a = OpenAI(base_url=os.environ.get("BHARATCODE_BASE_URL", "https://bharatcode.ai/api/model/v1"))
+    a = OpenAI(base_url=os.environ.get("GROQ_OPENAI_BASE_URL", "https://api.groq.com/openai/v1"))
     b = OpenAI(base_url="http://127.0.0.1:8000/v1")
     c = OpenAI(base_url="http://localhost:8000/v1")
     """
@@ -174,7 +176,7 @@ def test_preflight_ignores_env_and_local_base_urls(tmp_path: Path) -> None:
     index = build_index(root, DiscoveryOptions())
     assert orchestrator.hardcoded_base_urls(index) == []
     (root / "main.py").write_text(
-        'from openai import OpenAI\nBASE = "https://bharatcode.ai/api/model/v1"\n'
+        'from openai import OpenAI\nBASE = "https://api.groq.com/openai/v1"\n'
         "client = OpenAI(base_url=BASE)\n",
         encoding="utf-8",
     )
@@ -188,7 +190,7 @@ def test_mock_start_failure_propagates_with_exit_3(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(MockServer, "start", fail)
     with pytest.raises(MockServerError) as info:
-        run(APPS / "bc_good_responses_tools", ["S01"])
+        run(APPS / "groq_good_responses_tools", ["S01"])
     assert info.value.exit_code == 3
 
 
@@ -236,18 +238,18 @@ def test_fixture_app_runtime_expectations(app_name: str) -> None:
 @pytest.mark.slow
 def test_item_14_acceptance_details() -> None:
     """Plan §27 Phase 7A item 14, spelled out (the JSON above freezes the full picture)."""
-    good = _statuses(run(APPS / "bc_good_responses_tools", SCENARIO_IDS))
+    good = _statuses(run(APPS / "groq_good_responses_tools", SCENARIO_IDS))
     assert good["runtime_findings"] == []
     assert good["S02"]["checks"] == {"FC-RT-040": "passed", "FC-RT-041": "needs_review"}
-    pairing = _statuses(run(APPS / "bc_bad_tool_pairing", ["S04"]))
+    pairing = _statuses(run(APPS / "groq_bad_tool_pairing", ["S04"]))
     assert pairing["S04"]["checks"]["FC-RT-012"] == "failed"
     assert pairing["S04"]["checks"]["FC-RT-013"] == "failed"
-    resilience = _statuses(run(APPS / "bc_bad_no_resilience", ["S02"]))
+    resilience = _statuses(run(APPS / "groq_bad_no_retry", ["S02"]))
     assert resilience["S02"]["checks"]["FC-RT-040"] == "failed"
-    stateful = run(APPS / "bc_bad_stateful", ["S01"])
+    stateful = run(APPS / "groq_bad_previous_response", ["S01"])
     s01 = stateful.scenarios[0]
     checks = {c.check_id: c.status for c in s01.checks}
-    assert checks["FC-RT-001"] is CheckStatus.FAILED and checks["FC-RT-002"] is CheckStatus.FAILED
+    assert checks["FC-RT-002"] is CheckStatus.FAILED
     assert s01.app_run is not None and s01.app_run.exit_code != 0  # both recorded
     assert s01.exchanges[0].response_status == 400
     assert checks["FC-RT-008"] is CheckStatus.NEEDS_REVIEW
@@ -255,7 +257,7 @@ def test_item_14_acceptance_details() -> None:
 
 @pytest.mark.slow
 def test_include_scan_adds_static_findings_like_run_scan() -> None:
-    root = APPS / "bc_bad_stateful"
+    root = APPS / "groq_bad_previous_response"
     with_scan = run(root, ["S01"])
     static = [f for f in with_scan.findings if f.kind is not FindingKind.RUNTIME]
     from flightcheck.core.models import ScanRequest
@@ -301,11 +303,11 @@ def test_app_exceeding_max_requests_is_stopped_and_failed(tmp_path: Path) -> Non
     code = """
     import os, time
     from openai import OpenAI
-    client = OpenAI(base_url=os.environ["BHARATCODE_BASE_URL"],
-                    api_key=os.environ["BHARATCODE_API_KEY"], max_retries=0)
+    client = OpenAI(base_url=os.environ["OPENAI_BASE_URL"],
+                    api_key=os.environ["OPENAI_API_KEY"], max_retries=0)
     while True:
         try:
-            client.responses.create(model="qwen-3.8-27b", input="again", store=False)
+            client.responses.create(model="fc-test-model", input="again", store=False)
         except Exception:
             pass
         time.sleep(0.01)
@@ -330,11 +332,12 @@ def test_secrets_never_reach_the_child_report_or_logs(
     print("ENV", sorted(os.environ))
     print("AWS", os.environ.get("AWS_SECRET_ACCESS_KEY"), os.environ.get("GITHUB_TOKEN"))
     print("planted bc_live_PLANTEDBYCHILD00001", file=sys.stderr)
-    client = OpenAI(base_url=os.environ["BHARATCODE_BASE_URL"],
-                    api_key=os.environ["BHARATCODE_API_KEY"])
-    print(client.responses.create(model="qwen-3.8-27b", input="hi", store=False).output_text)
+    client = OpenAI(base_url=os.environ["OPENAI_BASE_URL"],
+                    api_key=os.environ["OPENAI_API_KEY"])
+    print(client.responses.create(model="fc-test-model", input="hi", store=False).output_text)
     """
     planted = {
+        "GROQ_API_KEY": "gsk_" + "PARENTREALKEY00000000001",
         "BHARATCODE_API_KEY": "bc_live_PARENTREALKEY0000001",
         "OPENAI_API_KEY": "sk-parentrealkey00000000001",
         "AWS_SECRET_ACCESS_KEY": "awsParentSecret0000000000001",

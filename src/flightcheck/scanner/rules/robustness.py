@@ -8,7 +8,8 @@ confidence and say "not observed in <function>" (ADR-013).
 
 Phase G3 (ADR-037, docs/GROQ_CONTRACT.md §4.3): meanings and detection are unchanged; on call
 sites (FC-GEN-006/007: files) classified ``groq`` the message, remediation and documentation
-link cite Groq instead of BharatCode. FC-GEN-005 also checks groq SDK clients, at ``info``.
+link cite Groq; elsewhere they are provider-neutral and cite no document (ADR-040). FC-GEN-005
+also checks groq SDK clients, at ``info``.
 """
 
 from __future__ import annotations
@@ -28,7 +29,6 @@ from flightcheck.scanner.parser import (
 )
 from flightcheck.scanner.rules.groq import DOC_API, DOC_LOCAL_TOOLS, DOC_SDK
 
-DOC = "https://bharatcode.ai/build"
 DOC_GROQ_ERRORS = "https://console.groq.com/docs/errors"
 DOC_GROQ_CHECKLIST = "https://console.groq.com/docs/production-readiness/production-ready-checklist"
 ANY = frozenset({ALL_PROVIDERS})
@@ -54,7 +54,6 @@ def _meta(
     severity: Severity,
     confidence: Confidence,
     fix: str,
-    doc: str | None = DOC,
 ) -> RuleMeta:
     return RuleMeta(
         id=rule_id,
@@ -63,7 +62,7 @@ def _meta(
         default_severity=severity,
         default_confidence=confidence,
         providers=ANY,
-        doc_source=doc,
+        doc_source=None,  # provider-neutral; Groq call sites get a Groq link per finding
         remediation=fix,
         priority="P0",
     )
@@ -112,7 +111,7 @@ GEN001 = _meta(
     Severity.MEDIUM,
     Confidence.MEDIUM,
     'Check `choice.finish_reason == "length"`: keep the partial output, do not execute tool '
-    "calls, and raise max_tokens (≤ 32 000) or shorten the input.",
+    "calls, and raise max_tokens (within the model's limit) or shorten the input.",
 )
 GEN001_GROQ_FIX = (
     'Check `choice.finish_reason == "length"`: keep the partial output, do not execute tool '
@@ -153,7 +152,8 @@ GEN002 = _meta(
     Severity.MEDIUM,
     Confidence.MEDIUM,
     'Check `resp.status == "incomplete"` (see `resp.incomplete_details.reason`): keep the '
-    "partial output, do not execute tool calls, raise max_output_tokens (≤ 32 000).",
+    "partial output, do not execute tool calls, raise max_output_tokens (within the "
+    "model's limit).",
 )
 GEN002_GROQ_FIX = (
     'Check `resp.status == "incomplete"` (see `resp.incomplete_details.reason`): keep the '
@@ -261,8 +261,8 @@ GEN004 = _meta(
     "No error handling around the API call",
     Severity.MEDIUM,
     Confidence.MEDIUM,
-    "Catch provider errors (e.g. `openai.APIStatusError`): on 503 back off and retry a bounded "
-    "number of times; do not retry other 4xx errors; surface the request_id.",
+    "Catch provider errors (e.g. `openai.APIStatusError`): on 429 and 503 back off and retry a "
+    "bounded number of times; do not retry other 4xx errors; surface the request_id.",
 )
 GEN004_GROQ_FIX = (
     "Catch the SDK's errors (`groq.APIStatusError`/`groq.APIConnectionError`, or `openai.*` "
@@ -298,8 +298,8 @@ def no_error_handling(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
         yield ctx.finding(
             GEN004,
             call,
-            f"No `try` around this API call observed in {_where(call.function)}: a 503 (model "
-            f"busy), timeout or 4xx error may crash the app.{note}",
+            f"No `try` around this API call observed in {_where(call.function)}: a 429 (rate "
+            f"limit), 503, timeout or other 4xx error may crash the app.{note}",
             confidence=Confidence.LOW if decorated else None,
         )
 
@@ -332,9 +332,7 @@ def _default_timeout(binding: ClientBinding, provider: str | None) -> str:
         text = "the OpenAI SDK default is 10 minutes [VERIFIED]"
     else:
         text = f"`{binding.constructor.split('.')[0]}` applies its own default timeout"
-    if provider == "bharatcode":
-        text += " and BharatCode requests may queue [VERIFIED]"
-    elif provider == "groq":
+    if provider == "groq":
         text += " and Groq's production checklist asks apps to configure timeouts (contract ST5)"
     return text
 
@@ -391,7 +389,6 @@ GEN006 = _meta(
     Confidence.MEDIUM,
     "Parse tool arguments inside `try` (catch `json.JSONDecodeError`), validate them against "
     "the tool schema, and return an error string as the tool output instead of crashing.",
-    doc=None,
 )
 GEN006_GROQ_FIX = (
     "Parse tool arguments (a JSON string, contract T4) inside `try` (catch "
@@ -435,7 +432,7 @@ GEN007 = _meta(
 def _string_rule(groq: bool, form: str) -> str:
     """Who requires a string tool output (Groq: contract T5 for Chat, T10 for Responses)."""
     if not groq:
-        return "BharatCode requires a string tool output"
+        return "a string tool output is the OpenAI convention"
     if form == "chat":
         return "Groq documents the tool message `content` as a string (contract T5)"
     return (

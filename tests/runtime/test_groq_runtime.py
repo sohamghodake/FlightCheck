@@ -54,7 +54,7 @@ APPS = REPO / "tests" / "fixtures" / "apps"
 PLANTED_GROQ_KEY = "gsk_" + "PlantedRealGroqKey0000000001"
 PLANTED_GROQ_URL = "https://api.groq.com"
 GROQ_CONFIG = v.CheckConfig(test=TestConfig(command=["python", "main.py"]), provider="groq")
-BC_CONFIG = v.CheckConfig(test=TestConfig(command=["python", "main.py"]))
+OTHER_CONFIG = v.CheckConfig(test=TestConfig(command=["python", "main.py"]))
 MODEL = "openai/gpt-oss-20b"
 
 
@@ -123,8 +123,8 @@ def run(
     result = v.VALIDATORS[check_id](exchanges, app(), scenario, config)
     if result.status is PASSED:
         assert result.evidence
-    if config.provider == "groq":
-        assert "BharatCode" not in result.message  # Groq runs never cite BharatCode
+    if config.provider != "groq":
+        assert "Groq" not in result.message and "contract" not in result.message  # ADR-040
     return result
 
 
@@ -141,7 +141,7 @@ def _parent(**extra: str) -> dict[str, str]:
     }
 
 
-def test_groq_variables_are_never_inherited_on_a_bharatcode_run() -> None:
+def test_groq_variables_are_never_inherited_on_a_generic_run() -> None:
     env = build_child_env(_parent(), TestConfig(command=["x"]), "http://127.0.0.1:9/api", "k")
     assert "GROQ_API_KEY" not in env and "GROQ_BASE_URL" not in env
     assert PLANTED_GROQ_KEY not in env.values() and PLANTED_GROQ_URL not in env.values()
@@ -181,8 +181,8 @@ def test_custom_base_url_names_get_the_openai_prefix_and_groq_base_url_the_root(
     env = build_child_env(_parent(), test, "http://m/openai/v1", "k", mock_root="http://m")
     assert env["GROQ_OPENAI_BASE_URL"] == "http://m/openai/v1"
     assert env["GROQ_BASE_URL"] == "http://m"
-    without_root = build_child_env(_parent(), test, "http://m/api/model/v1", "k")
-    assert without_root["GROQ_BASE_URL"] == "http://m/api/model/v1"  # no root given: unchanged
+    without_root = build_child_env(_parent(), test, "http://m/v1", "k")
+    assert without_root["GROQ_BASE_URL"] == "http://m/v1"  # no root given: unchanged
 
 
 def test_test_config_groq_defaults_fill_only_unset_fields() -> None:
@@ -191,7 +191,7 @@ def test_test_config_groq_defaults_fill_only_unset_fields() -> None:
     assert groq.base_url_env == list(GROQ_TEST_BASE_URL_ENV) == ["GROQ_BASE_URL", "OPENAI_BASE_URL"]
     assert groq.api_key_env == list(GROQ_TEST_API_KEY_ENV) == ["GROQ_API_KEY", "OPENAI_API_KEY"]
     assert groq.scenarios == list(GROQ_TEST_SCENARIOS) and groq.scenarios[-1] == "S11"
-    assert plain.for_provider("bharatcode") is plain
+    assert plain.for_provider("openai_compatible") is plain
     assert groq.for_provider("groq") == groq  # idempotent
     explicit = TestConfig(command=["x"], base_url_env=["MY_URL"], scenarios=["S01"])
     resolved = explicit.for_provider("groq")
@@ -240,7 +240,7 @@ def test_a_groq_app_is_planned_as_a_groq_run(tmp_path: Path) -> None:
 
 def test_a_groq_model_id_alone_does_not_make_a_groq_run(tmp_path: Path) -> None:
     plan = _plan(_app(tmp_path, MODEL_ONLY))
-    assert plan.provider == "bharatcode"
+    assert plan.provider == "openai_compatible"
     assert [s.id for s in plan.scenarios] == ["S01", "S02", "S03", "S04", "S05", "S06"]
 
 
@@ -249,26 +249,14 @@ def test_declared_groq_provider_makes_a_groq_run(tmp_path: Path) -> None:
     assert plan.provider == "groq"
 
 
-def test_declared_groq_wins_over_a_detection_conflict(tmp_path: Path) -> None:
-    """A BharatCode signal plus [project] provider = "groq" makes detection "unknown"
-    (conflict); the developer's declaration still decides the run."""
-    code = MODEL_ONLY.replace("OPENAI_BASE_URL", "BHARATCODE_BASE_URL")
-    root = _app(tmp_path, code, '[project]\nprovider = "groq"\n')
-    plan = _plan(root)
-    index = plan.index
-    from flightcheck.scanner.detect import detect
-
-    assert detect(index, declared_provider="groq").repo.provider == "unknown"  # type: ignore[union-attr]
-    assert plan.provider == "groq"
-
-
-def test_existing_fixture_apps_stay_bharatcode_runs() -> None:
+def test_only_groq_fixture_apps_are_groq_runs() -> None:
+    generic = {"openai_plain", "openai_good_chat_tools"}
     for root in sorted(APPS.iterdir()):
-        expected = "groq" if root.name.startswith("groq_") else "bharatcode"
+        expected = "openai_compatible" if root.name in generic else "groq"
         assert _plan(root).provider == expected, root.name
 
 
-def test_s11_on_a_bharatcode_run_is_a_diagnostic_not_a_result(tmp_path: Path) -> None:
+def test_s11_on_a_generic_run_is_a_diagnostic_not_a_result(tmp_path: Path) -> None:
     plan = _plan(_app(tmp_path, MODEL_ONLY), ["S01", "S11"])
     assert [s.id for s in plan.scenarios] == ["S01"]
     (note,) = plan.notes
@@ -285,7 +273,7 @@ def test_ready_test_section_leaves_the_provider_defaults_alone(tmp_path: Path) -
     assert set(parsed) == {"command", "cwd", "timeout_s"}  # no explicit variable lists
     resolved = TestConfig(**parsed).for_provider("groq")
     assert resolved.base_url_env == list(GROQ_TEST_BASE_URL_ENV)
-    assert "GROQ_BASE_URL" in block and "BHARATCODE_BASE_URL" in block
+    assert "GROQ_BASE_URL" in block and "OPENAI_BASE_URL" in block
 
 
 # --- gating table (ADR-038): every check × provider -------------------------------------------
@@ -300,7 +288,7 @@ def _evaluated(provider: str) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("provider", ["bharatcode", "groq"])
+@pytest.mark.parametrize("provider", ["openai_compatible", "groq"])
 @pytest.mark.parametrize("check_id", sorted(v.CHECKS))
 def test_gating_table_cell(check_id: str, provider: str) -> None:
     assert (check_id in _evaluated(provider)) == (provider in v.CHECKS[check_id].providers)
@@ -308,20 +296,17 @@ def test_gating_table_cell(check_id: str, provider: str) -> None:
 
 def test_gating_table_rows() -> None:
     groq_only = {cid for cid, m in v.CHECKS.items() if m.providers == {"groq"}}
-    bc_only = {cid for cid, m in v.CHECKS.items() if m.providers == {"bharatcode"}}
-    assert groq_only == {"FC-RT-009", "FC-RT-015", "FC-RT-044"}
-    assert bc_only == {"FC-RT-001", "FC-RT-003", "FC-RT-004", "FC-RT-005"}
-    assert EVERY_SCENARIO_CHECK_IDS == (
-        "FC-RT-001",
+    generic_only = {cid for cid, m in v.CHECKS.items() if "groq" not in m.providers}
+    assert groq_only == {
         "FC-RT-002",
-        "FC-RT-003",
-        "FC-RT-004",
-        "FC-RT-005",
         "FC-RT-006",
         "FC-RT-007",
-        "FC-RT-050",
-        "FC-RT-060",
-    )
+        "FC-RT-009",
+        "FC-RT-015",
+        "FC-RT-044",
+    }
+    assert generic_only == set()
+    assert EVERY_SCENARIO_CHECK_IDS == ("FC-RT-050", "FC-RT-060")
     assert GROQ_EVERY_SCENARIO_CHECK_IDS == (
         "FC-RT-002",
         "FC-RT-006",
@@ -332,15 +317,21 @@ def test_gating_table_rows() -> None:
         "FC-RT-060",
     )
     assert S11.providers == {"groq"} and S11.check_ids == ("FC-RT-044",)
-    assert all(s.providers == {"bharatcode", "groq"} for s in SCENARIOS.values() if s is not S11)
-    assert S01.all_check_ids == S01.check_ids_for("bharatcode")
+    both = {"openai_compatible", "groq"}
+    assert all(s.providers == both for s in SCENARIOS.values() if s is not S11)
+
+
+def test_retired_check_ids_are_never_reused() -> None:
+    # FC-RT-001/003/004/005 were BharatCode's (ADR-012, ADR-040).
+    retired = {"FC-RT-001", "FC-RT-003", "FC-RT-004", "FC-RT-005"}
+    assert not retired & (set(v.CHECKS) | set(v.VALIDATORS))
 
 
 def test_evaluate_skip_all_and_error_all_follow_the_provider() -> None:
     groq = [r.check_id for r in v.evaluate(S01, [], app(), GROQ_CONFIG)]
     assert groq == ["FC-RT-008", *GROQ_EVERY_SCENARIO_CHECK_IDS]
-    bc = [r.check_id for r in v.evaluate(S01, [], app(), BC_CONFIG)]
-    assert bc == ["FC-RT-008", *EVERY_SCENARIO_CHECK_IDS]
+    other = [r.check_id for r in v.evaluate(S01, [], app(), OTHER_CONFIG)]
+    assert other == ["FC-RT-008", *EVERY_SCENARIO_CHECK_IDS]
     assert [r.check_id for r in v.skip_all(S11, "x", "groq")] == [
         "FC-RT-044",
         *GROQ_EVERY_SCENARIO_CHECK_IDS,
@@ -370,13 +361,6 @@ def test_rt009_store_values() -> None:
     assert run("FC-RT-009", [rx(1, store="false")]).status is FAILED  # only false or null
     chat_only = run("FC-RT-009", [gx(1)])
     assert chat_only.status is SKIPPED
-
-
-def test_rt001_and_rt009_differ_on_an_omitted_store() -> None:
-    """The reason for a new ID (ADR-012): FC-RT-001 wants store=false sent."""
-    bc = v.VALIDATORS["FC-RT-001"]([rx(1)], app(), S01, BC_CONFIG)
-    assert bc.status is NEEDS_REVIEW
-    assert run("FC-RT-009", [rx(1)]).status is PASSED
 
 
 # --- FC-RT-015: only tools the model supports (R9, T8) -----------------------------------------
@@ -416,7 +400,7 @@ def test_rt006_uses_each_models_documented_maximum() -> None:
     def budget(model: str, value: Any, key: str = "max_completion_tokens") -> RecordedExchange:
         return gx(1, {"model": model, "messages": [], key: value})
 
-    assert run("FC-RT-006", [budget(MODEL, 65_536)]).status is PASSED  # BC's 32 000 not used
+    assert run("FC-RT-006", [budget(MODEL, 65_536)]).status is PASSED  # the maximum itself
     over = run("FC-RT-006", [budget("llama-3.3-70b-versatile", 32_769)])
     assert over.status is FAILED and "allows 32768" in over.message
     assert "HTTP 400" in over.message and "observed once" in over.message
@@ -577,18 +561,66 @@ def test_groq_busy_texts_drop_model_busy() -> None:
     assert fast.status is FAILED and "E3" in fast.message
 
 
-def test_bharatcode_texts_are_unchanged() -> None:
-    bc_once = v.VALIDATORS["FC-RT-040"]([busy(1, 503, 1000)], app(), S02, BC_CONFIG)
-    assert bc_once.message.endswith("the documented busy 503 was not retried.")
-    fast = v.VALIDATORS["FC-RT-041"](
-        [busy(1, 503, 1000), busy(2, 200, 1010)], app(), S02, BC_CONFIG
+def test_generic_runs_cite_no_provider() -> None:
+    once = run("FC-RT-040", [busy(1, 503, 1000)], S02, OTHER_CONFIG)
+    assert once.status is FAILED and "the 503 was not retried" in once.message
+    fast = run("FC-RT-041", [busy(1, 503, 1000), busy(2, 200, 1010)], S02, OTHER_CONFIG)
+    assert fast.status is FAILED
+    assert v.meta_for("FC-RT-040", "openai_compatible") == (
+        "503 is retried",
+        "Retry a 503 after a pause, a bounded number of times.",
+        None,
     )
-    assert fast.message.endswith("wait before retrying a busy 503.")
-    assert v.meta_for("FC-RT-040", "bharatcode") == (
-        "Busy 503 is retried",
-        "Retry a 503 (model busy) after a pause, a bounded number of times.",
-        v.DOC_URL,
+    for cid, meta in v.CHECKS.items():
+        if "openai_compatible" in meta.providers:
+            title, remediation, doc = v.meta_for(cid, "openai_compatible")
+            assert "Groq" not in title + remediation and "contract" not in remediation, cid
+            assert doc is None, cid
+
+
+# A tool round on /responses whose follow-up relies on state kept by the server.
+
+
+def _stateful_round(field: str) -> list[RecordedExchange]:
+    tools = [{"type": "function", "name": "f", "parameters": {"type": "object"}}]
+    first = gx(
+        1,
+        {"model": "m", "input": "hi", "tools": tools},
+        endpoint=Endpoint.RESPONSES,
+        step="tool_call",
+        finish="tool_call",
+        call_ids=["call_1"],
     )
+    output = {"type": "function_call_output", "call_id": "call_1", "output": "{}"}
+    body = {"model": "m", "input": [output], "tools": tools, field: "id_1"}
+    return [first, gx(2, body, endpoint=Endpoint.RESPONSES, step="answer")]
+
+
+@pytest.mark.parametrize("field", ["previous_response_id", "conversation"])
+def test_rt014_does_not_judge_server_side_state_on_a_generic_run(field: str) -> None:
+    """Whether the server remembers is the provider's contract: nothing is checked, so the
+    result is needs_review, never failed (ADR-040). Groq documents that it does not (R3)."""
+    traffic = _stateful_round(field)
+    generic = run("FC-RT-014", traffic, S04, OTHER_CONFIG)
+    assert generic.status is NEEDS_REVIEW and field in generic.message
+    assert run("FC-RT-014", traffic, S04).status is FAILED
+
+
+@pytest.mark.parametrize(
+    ("output", "status"),
+    [
+        ("31", PASSED),
+        ([{"type": "output_text", "text": "31"}], NEEDS_REVIEW),
+        ({"t": 31}, FAILED),
+        ([1, 2], FAILED),
+        (31, FAILED),
+    ],
+)
+def test_rt013_on_a_generic_run(output: Any, status: CheckStatus) -> None:
+    traffic = _stateful_round("previous_response_id")
+    assert traffic[1].request_json is not None
+    traffic[1].request_json["input"][0]["output"] = output
+    assert run("FC-RT-013", traffic, S04, OTHER_CONFIG).status is status
 
 
 def test_groq_stream_failure_text_names_x_groq_error() -> None:
@@ -619,7 +651,7 @@ def test_groq_meta_texts() -> None:
     assert "T6" in remediation and "failed_generation" in remediation
     for cid in v.CHECKS:
         title, remediation, _ = v.meta_for(cid, "groq")
-        assert "BharatCode" not in remediation and "keepalive" not in remediation.lower(), cid
+        assert "keepalive" not in remediation.lower(), cid
 
 
 def test_to_finding_uses_the_run_provider() -> None:
@@ -628,8 +660,8 @@ def test_to_finding_uses_the_run_provider() -> None:
     assert finding.provider == "groq" and finding.rule_id == "FC-RT-009"
     assert finding.doc_url == "https://console.groq.com/docs/responses-api"
     assert finding.remediation == v.CHECKS["FC-RT-009"].remediation
-    bc = v.VALIDATORS["FC-RT-007"]([gx(1, {"model": "x", "messages": []})], app(), S01, BC_CONFIG)
-    assert v.to_finding(bc).provider == "bharatcode" and v.to_finding(bc).doc_url == v.DOC_URL
+    other = v.to_finding(run("FC-RT-040", [busy(1, 503, 1000)], S02, OTHER_CONFIG))
+    assert other.provider == "openai_compatible" and other.doc_url is None
 
 
 # --- slow: Groq fixture apps on the real mock ---------------------------------------------------

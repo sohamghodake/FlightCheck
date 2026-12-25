@@ -77,7 +77,7 @@ def _finding(
     verification: Verification = Verification.STATIC,
     message: str = "store=True on /responses",
     excerpt: str = "client.responses.create(store=True)",
-    doc_url: str | None = "https://bharatcode.ai/docs",
+    doc_url: str | None = "https://console.groq.com/docs",
     check_ref: str | None = None,
 ) -> Finding:
     return Finding(
@@ -95,7 +95,7 @@ def _finding(
         ],
         remediation="Send store=false.",
         doc_url=doc_url,
-        provider="bharatcode",
+        provider="groq",
         check_ref=check_ref,
     )
 
@@ -132,7 +132,7 @@ def _exchange(seq: int, body: dict[str, Any] | None = None) -> RecordedExchange:
         path="/api/model/v1/responses",
         endpoint="responses",
         request_headers={"authorization": "[FAKE KEY]"},
-        request_json=body or {"model": "qwen-3.8-27b", "store": False, "input": "hi"},
+        request_json=body or {"model": "openai/gpt-oss-20b", "store": False, "input": "hi"},
         request_sha256="0" * 64,
         stream=False,
         step_id="ok",
@@ -179,7 +179,7 @@ def _suggestion(rule_id: str, *, backend: str = "fake", **over: Any) -> AISugges
             model_stated_confidence="medium",
         ),
         "backend": backend,
-        "model": "fake-model" if backend == "fake" else "qwen-3.8-27b",
+        "model": "fake-model" if backend == "fake" else "openai/gpt-oss-20b",
         "request_id": None,
         "structured_output": "json_schema",
         "latency_ms": 5,
@@ -194,13 +194,13 @@ def _suggestion(rule_id: str, *, backend: str = "fake", **over: Any) -> AISugges
 
 def _profile() -> CapabilityProfile:
     return CapabilityProfile(
-        provider="bharatcode",
-        base_url="https://bharatcode.ai/api/model/v1",
-        documented_models=("qwen-3.8-27b",),
+        provider="groq",
+        base_url="https://api.groq.com/openai/v1",
+        documented_models=("openai/gpt-oss-20b",),
         max_output_tokens=32000,
         entries={
             Capability.RESPONSES_API: CapabilityEntry(
-                level=SupportLevel.SUPPORTED_DOCUMENTED, source="https://bharatcode.ai/docs"
+                level=SupportLevel.SUPPORTED_DOCUMENTED, source="https://console.groq.com/docs"
             ),
             Capability.STORE_TRUE: CapabilityEntry(
                 level=SupportLevel.UNSUPPORTED_DOCUMENTED, source="docs", note="400"
@@ -238,10 +238,10 @@ def _report(
         ),
         providers_detected=[
             ProviderDetection(
-                provider="bharatcode",
+                provider="groq",
                 confidence=Confidence.HIGH,
                 location=Location(path=".", line=0),
-                signals=["base_url literal contains bharatcode.ai"],
+                signals=["base_url literal contains api.groq.com"],
             )
         ],
         capability_profile=_profile(),
@@ -262,10 +262,10 @@ def _full_report(**over: Any) -> Report:
     checks = [_check(f"FC-RT-0{10 + i}", st) for i, st in enumerate(statuses)]
     checks.append(_check("FC-RT-099", CheckStatus.PASSED, verification=Verification.RUNTIME_LIVE))
     findings = [
-        _finding("FC-BC-001"),
+        _finding("FC-GQ-001"),
         _finding("FC-GEN-004", line=20, severity=Severity.MEDIUM),
         _finding(
-            "FC-BC-007", path="app/tools.py", severity=Severity.LOW, kind=FindingKind.HYPOTHESIS
+            "FC-GQ-007", path="app/tools.py", severity=Severity.LOW, kind=FindingKind.HYPOTHESIS
         ),
         _finding("FC-GEN-005", path=None, severity=Severity.INFO),
         _finding(
@@ -278,8 +278,8 @@ def _full_report(**over: Any) -> Report:
         ),
     ]
     ai = [
-        _suggestion("FC-BC-001"),
-        _suggestion("FC-GEN-004", backend="bharatcode", diff=None),
+        _suggestion("FC-GQ-001"),
+        _suggestion("FC-GEN-004", backend="groq", diff=None),
         _suggestion(
             "FC-GEN-005",
             backend="none",
@@ -342,19 +342,19 @@ def test_every_section_renders_for_a_full_report():
     assert 'id="scenario-S01"' in scenarios
     assert "Traffic: 2 recorded exchange(s)" in scenarios
     assert "<details>" in scenarios
-    assert "qwen-3.8-27b" in scenarios  # request body excerpt
+    assert "openai/gpt-oss-20b" in scenarios  # request body excerpt
     providers = _section(html, "providers")
-    assert "base_url literal contains bharatcode.ai" in providers
+    assert "base_url literal contains api.groq.com" in providers
     assert "unsupported_documented" in providers
     assert "file_too_large" in _section(html, "diagnostics")
     assert "fail_on=" in _section(html, "metadata")
 
 
 def test_report_without_scenarios_or_ai_does_not_crash():
-    html = render_html(_report(findings=[_finding("FC-BC-001")]))
+    html = render_html(_report(findings=[_finding("FC-GQ-001")]))
     assert "No runtime scenarios in this report." in html
     assert "No AI suggestions in this report." in html
-    assert "FC-BC-001" in _section(html, "findings")
+    assert "FC-GQ-001" in _section(html, "findings")
 
 
 def test_report_without_repo_or_profile():
@@ -403,7 +403,7 @@ def test_three_verification_levels_and_words():
         "unsupported": 1,
         "skipped": 1,
     }
-    hypothesis = re.search(r'id="f-[0-9a-f]+">\s*<header>.*?FC-BC-007.*?</header>', html, re.S)
+    hypothesis = re.search(r'id="f-[0-9a-f]+">\s*<header>.*?FC-GQ-007.*?</header>', html, re.S)
     assert hypothesis and "hypothesis (unverified)" in hypothesis.group(0)
 
 
@@ -420,11 +420,11 @@ def test_ai_section_labels_fake_fallback_and_diff():
     assert AI_LABEL in ai
     assert "1 explained" not in ai  # two explained entries, one fallback
     assert "2 explained, 1 fallback(s)." in ai
-    assert "fake LLM, offline; not generated by BharatCode" in ai
-    assert "AI suggestion (BharatCode qwen-3.8-27b) — not verified" in ai
+    assert "fake LLM, offline; not generated by a model" in ai
+    assert "AI suggestion (Groq openai/gpt-oss-20b) — not verified" in ai
     assert "<pre>--- a/app/chat.py" in ai
     assert "Fallback:</strong> no_key." in ai
-    assert "No BHARATCODE_API_KEY is set" in ai  # the terminal's hint for the reason
+    assert "No GROQ_API_KEY is set" in ai  # the terminal's hint for the reason
     assert "Pass timeout= to the client." in ai  # deterministic remediation
     assert ai.count('class="ai"') == 3
 
@@ -433,7 +433,7 @@ def test_rejected_fallback_shows_reason():
     rep = _report(
         ai=[
             _suggestion(
-                "FC-BC-001",
+                "FC-GQ-001",
                 explanation=None,
                 diff=None,
                 fallback_reason="rejected",
@@ -447,20 +447,43 @@ def test_rejected_fallback_shows_reason():
 
 
 def test_limitations_and_mock_fidelity_notice():
-    html = render_html(_full_report())
+    rep = _full_report()
+    rep.metadata.options["mock_provider"] = "groq"
+    html = render_html(rep)
     limits = _section(html, "limitations")
     assert "One-hop name resolution only" in limits
     assert "Only literal values are inspected" in limits
-    assert "models BharatCode&#39;s public documentation" in limits
-    assert "models BharatCode&#39;s public documentation" in _section(html, "scenarios")
+    assert "models Groq&#39;s public documentation" in limits  # a Groq run (ADR-038)
+    assert "models Groq&#39;s public documentation" in _section(html, "scenarios")
     static_only = _section(render_html(_report()), "limitations")
     assert "No runtime scenarios were run for this report" in static_only
-    # A Groq run (ADR-038) names Groq, not BharatCode.
-    groq = _full_report()
-    groq.metadata.options["mock_provider"] = "groq"
-    groq_html = render_html(groq)
-    assert "models Groq&#39;s public documentation" in _section(groq_html, "limitations")
-    assert "BharatCode&#39;s public documentation" not in groq_html
+
+
+def test_a_generic_run_says_no_provider_contract_was_checked():
+    rep = _full_report()
+    rep.metadata.options["mock_provider"] = "openai_compatible"
+    html = render_html(rep)
+    for section in ("limitations", "scenarios"):
+        assert "no provider&#39;s request contract was checked" in _section(html, section)
+    assert "Groq&#39;s public documentation" not in html
+
+
+@pytest.mark.parametrize("mock_provider", [None, "bharatcode"])  # None: written before G4
+def test_an_old_report_says_its_mock_modelled_bharatcode(mock_provider):
+    rep = _full_report()
+    assert "mock_provider" not in rep.metadata.options
+    if mock_provider:
+        rep.metadata.options["mock_provider"] = mock_provider
+    limits = _section(render_html(rep), "limitations")
+    assert "FlightCheck no longer supports BharatCode" in limits
+    assert "models Groq&#39;s" not in limits
+
+
+def test_an_old_reports_explanation_keeps_its_provenance():
+    rep = _full_report()
+    rep.ai_suggestions = [_suggestion("FC-BC-001", backend="bharatcode")]
+    ai = _section(render_html(rep), "ai")
+    assert "AI suggestion (BharatCode openai/gpt-oss-20b) — not verified" in ai
 
 
 # --- escaping, redaction, self-containment --------------------------------------------------
@@ -469,8 +492,8 @@ def test_limitations_and_mock_fidelity_notice():
 def test_script_is_escaped_everywhere():
     rep = _full_report(
         findings=[
-            _finding("FC-BC-001", message=f"bad {SCRIPT}", excerpt=f"x = '{SCRIPT}'"),
-            _finding("FC-BC-002", path=f"app/{SCRIPT}.py"),
+            _finding("FC-GQ-001", message=f"bad {SCRIPT}", excerpt=f"x = '{SCRIPT}'"),
+            _finding("FC-GQ-002", path=f"app/{SCRIPT}.py"),
         ],
         scenarios=[
             _scenario(
@@ -481,9 +504,9 @@ def test_script_is_escaped_everywhere():
         ],
         ai=[
             _suggestion(
-                "FC-BC-001",
+                "FC-GQ-001",
                 explanation=AIExplanation(
-                    rule_id="FC-BC-001",
+                    rule_id="FC-GQ-001",
                     finding_ids=[],
                     summary=f"summary {SCRIPT}",
                     root_cause="r",
@@ -503,10 +526,10 @@ def test_script_is_escaped_everywhere():
 
 
 def test_unsafe_doc_url_is_not_linked():
-    html = render_html(_report(findings=[_finding("FC-BC-001", doc_url="javascript:alert(1)")]))
+    html = render_html(_report(findings=[_finding("FC-GQ-001", doc_url="javascript:alert(1)")]))
     assert "javascript:" not in html
-    assert 'href="https://bharatcode.ai/docs"' in render_html(
-        _report(findings=[_finding("FC-BC-001")])
+    assert 'href="https://console.groq.com/docs"' in render_html(
+        _report(findings=[_finding("FC-GQ-001")])
     )
 
 
@@ -520,7 +543,7 @@ def test_planted_secrets_never_appear():
                 [_exchange(1, {"input": f"use {BC_KEY}", SK_KEY: "key as a dict key"})],
             )
         ],
-        ai=[_suggestion("FC-BC-001", diff=f"+api_key = '{BC_KEY}'\n")],
+        ai=[_suggestion("FC-GQ-001", diff=f"+api_key = '{BC_KEY}'\n")],
         options={"token": SK_KEY},
     )
     rep.scenarios[0].app_run.stderr_excerpt = f"Authorization: {BEARER}"  # type: ignore[union-attr]
@@ -545,8 +568,8 @@ def test_no_javascript_and_no_external_assets():
 
 
 def test_full_report_stays_under_two_megabytes():
-    big_body = {"input": "x" * 6000, "model": "qwen-3.8-27b"}
-    findings = [_finding("FC-BC-001", line=i, message="m" * 500) for i in range(1, 301)]
+    big_body = {"input": "x" * 6000, "model": "openai/gpt-oss-20b"}
+    findings = [_finding("FC-GQ-001", line=i, message="m" * 500) for i in range(1, 301)]
     scenarios = [
         _scenario(
             f"S0{n}",
@@ -558,15 +581,15 @@ def test_full_report_stays_under_two_megabytes():
         )
         for n in range(1, 7)
     ]
-    ai = [_suggestion(f"FC-BC-00{i}") for i in range(1, 6)]
+    ai = [_suggestion(f"FC-GQ-00{i}") for i in range(1, 6)]
     html = render_html(_full_report(findings=findings, scenarios=scenarios, ai=ai))
     assert len(html.encode("utf-8")) < 2 * 1024 * 1024
 
 
 def test_very_long_messages_are_wrapped_and_clipped():
     long = "word " * 5000
-    html = render_html(_report(findings=[_finding("FC-BC-001", message=long)]))
-    view = build_view(_report(findings=[_finding("FC-BC-001", message=long)]))
+    html = render_html(_report(findings=[_finding("FC-GQ-001", message=long)]))
+    view = build_view(_report(findings=[_finding("FC-GQ-001", message=long)]))
     shown = view["file_groups"][0]["findings"][0]["message"]
     assert len(shown) == MESSAGE_LIMIT and shown.endswith("…")
     assert "overflow-wrap: anywhere" in html

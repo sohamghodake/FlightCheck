@@ -66,7 +66,7 @@ class ErrorKind(StrEnum):
     NOT_FOUND = "not_found"  # 404
     BAD_REQUEST = "bad_request"  # 400, includes documented unsupported features
     UNPROCESSABLE = "unprocessable"  # 422
-    RATE_LIMITED = "rate_limited"  # 429, [UNVERIFIED] for BharatCode
+    RATE_LIMITED = "rate_limited"  # 429
     BUSY = "busy"  # 503, documented "model is busy"
     SERVER = "server"  # other 5xx
     TIMEOUT = "timeout"

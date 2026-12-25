@@ -1,9 +1,9 @@
 # Groq API contract
 
 This file is FlightCheck's reference for what Groq's API documents, and what it does not. From
-phase G2 on, every Groq rule, mock behaviour and adapter check must trace back to a row here. It
-replaces [BHARATCODE_CONTRACT.md](BHARATCODE_CONTRACT.md) as the provider contract (ADR-035);
-that file stays, unchanged, until phase G6 removes the BharatCode path.
+phase G2 on, every Groq rule, mock behaviour and adapter check must trace back to a row here. It is
+FlightCheck's only provider contract: it replaced BharatCode's, whose support was removed in phase
+G6 (ADR-035, ADR-040).
 
 - Read on **18 November 2026** (Asia/Kolkata) from Groq's official documentation
   (`console.groq.com/docs/…`, fetched as the Markdown rendering each page offers at
@@ -251,6 +251,11 @@ answer shows what Groq did then, not what it guarantees. Redacted results:
 ---
 
 ## 4. Migration map (BharatCode → Groq)
+
+**Finished on 25 December 2026 (phase G6).** This section is a record of what each phase did with
+each BharatCode rule, check and component; nothing in it is open work. "Run unchanged until G6",
+"retires in G6" and similar phrases below have all happened: `FC-BC-001…009` and
+`FC-RT-001/003/004/005` are retired and their IDs are never reused (ADR-012, ADR-040).
 
 Phases: **G2** detection, provider profile, constants, redaction · **G3** static rules · **G4** mock,
 scenarios, runtime checks · **G5** adapter, `explain`, live verification · **G6** removal of the

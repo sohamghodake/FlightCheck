@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from flightcheck.core.config import (
-    BHARATCODE_BASE_URL,
+    GROQ_BASE_URL,
+    REMOVED_PROVIDER_MESSAGE,
     FlightCheckConfig,
     RetryPolicy,
     load_config,
@@ -27,13 +28,9 @@ def write_config(root: Path, text: str) -> None:
 
 def test_missing_file_gives_documented_defaults(tmp_path: Path) -> None:
     config = load_config(tmp_path, environ=NO_ENV)
-    bharatcode = config.providers["bharatcode"]
-    assert bharatcode.base_url == BHARATCODE_BASE_URL
-    assert bharatcode.api_key_env == "BHARATCODE_API_KEY"
-    assert bharatcode.default_model == "qwen-3.8-27b"
-    assert bharatcode.timeout.connect_s == 10 and bharatcode.timeout.read_s == 300
-    assert bharatcode.retry.max_attempts == 3
-    assert bharatcode.api_key is None
+    assert list(config.providers) == ["groq"]  # its values: test_groq_config.py
+    assert config.provider is None  # detected per project
+    assert (config.explain.llm, config.explain.provider) == (None, "groq")
     assert config.test is None
     assert config.explain.max_output_tokens == 4000
     assert config.scan.max_files == 5000
@@ -61,20 +58,20 @@ def test_none_overrides_are_ignored(tmp_path: Path) -> None:
 def test_project_provider_and_partial_provider_override(tmp_path: Path) -> None:
     write_config(
         tmp_path,
-        '[project]\nprovider = "bharatcode"\n\n[providers.bharatcode.timeout]\nread_s = 120\n',
+        '[project]\nprovider = "groq"\n\n[providers.groq.timeout]\nread_s = 120\n',
     )
     config = load_config(tmp_path, environ=NO_ENV)
-    assert config.provider == "bharatcode"
-    assert config.providers["bharatcode"].timeout.read_s == 120
-    assert config.providers["bharatcode"].timeout.connect_s == 10
-    assert config.providers["bharatcode"].base_url == BHARATCODE_BASE_URL
+    assert config.provider == "groq"
+    assert config.providers["groq"].timeout.read_s == 120
+    assert config.providers["groq"].timeout.connect_s == 10
+    assert config.providers["groq"].base_url == GROQ_BASE_URL
 
 
 @pytest.mark.parametrize(
     "toml_text",
     [
-        'api_key = "bc_live_abcdef123456"\n',
-        '[providers.bharatcode]\napi_key = "bc_live_abcdef123456"\n',
+        'api_key = "gsk_abcdef123456"\n',
+        '[providers.groq]\napi_key = "gsk_abcdef123456"\n',
         '[explain]\ntoken = "abcdefgh"\n',
         '[test]\ncommand = ["python", "app.py"]\nsecret = "x"\n',
     ],
@@ -85,47 +82,47 @@ def test_rejects_secret_looking_keys_with_values(tmp_path: Path, toml_text: str)
         load_config(tmp_path, environ=NO_ENV)
     assert info.value.exit_code == 2
     assert "must not contain secrets" in info.value.message
-    assert "bc_live_abcdef123456" not in info.value.message
-    assert info.value.hint and "BHARATCODE_API_KEY" in info.value.hint
+    assert "gsk_abcdef123456" not in info.value.message
+    assert info.value.hint and "GROQ_API_KEY" in info.value.hint
 
 
 def test_env_name_keys_and_token_limits_are_not_secrets(tmp_path: Path) -> None:
     write_config(
         tmp_path,
-        '[providers.bharatcode]\napi_key_env = "MY_BC_KEY"\n\n'
+        '[providers.groq]\napi_key_env = "MY_LLM_KEY"\n\n'
         "[explain]\nmax_output_tokens = 8000\n\n"
-        '[test]\ncommand = ["python", "app.py"]\napi_key_env = ["MY_BC_KEY"]\n',
+        '[test]\ncommand = ["python", "app.py"]\napi_key_env = ["MY_LLM_KEY"]\n',
     )
     config = load_config(tmp_path, environ=NO_ENV)
-    assert config.providers["bharatcode"].api_key_env == "MY_BC_KEY"
+    assert config.providers["groq"].api_key_env == "MY_LLM_KEY"
     assert config.explain.max_output_tokens == 8000
-    assert config.test is not None and config.test.api_key_env == ["MY_BC_KEY"]
+    assert config.test is not None and config.test.api_key_env == ["MY_LLM_KEY"]
 
 
 def test_api_key_comes_from_env_as_secretstr(tmp_path: Path) -> None:
-    key = "bc_live_realkey987654"
-    config = load_config(tmp_path, environ={"BHARATCODE_API_KEY": key})
-    secret = config.api_key_for("bharatcode")
+    key = "gsk_realkey987654"
+    config = load_config(tmp_path, environ={"GROQ_API_KEY": key})
+    secret = config.api_key_for("groq")
     assert secret is not None and secret.get_secret_value() == key
     assert key not in repr(config)
     assert key not in config.model_dump_json()
-    assert "api_key" not in config.model_dump()["providers"]["bharatcode"]
+    assert "api_key" not in config.model_dump()["providers"]["groq"]
     # The real key is registered for redaction even where no pattern would match it.
-    assert redact(f"value={key[8:]}{key}", environ=NO_ENV).count("[REDACTED]") >= 1
+    assert redact(f"value={key[4:]}{key}", environ=NO_ENV).count("[REDACTED]") >= 1
 
 
 def test_api_key_env_name_is_respected(tmp_path: Path) -> None:
-    write_config(tmp_path, '[providers.bharatcode]\napi_key_env = "MY_BC_KEY"\n')
+    write_config(tmp_path, '[providers.groq]\napi_key_env = "MY_LLM_KEY"\n')
     config = load_config(
-        tmp_path, environ={"MY_BC_KEY": "abc12345678", "BHARATCODE_API_KEY": "other123456"}
+        tmp_path, environ={"MY_LLM_KEY": "abc12345678", "GROQ_API_KEY": "other123456"}
     )
-    secret = config.api_key_for("bharatcode")
+    secret = config.api_key_for("groq")
     assert secret is not None and secret.get_secret_value() == "abc12345678"
 
 
 def test_empty_api_key_env_value_means_no_key(tmp_path: Path) -> None:
-    config = load_config(tmp_path, environ={"BHARATCODE_API_KEY": ""})
-    assert config.api_key_for("bharatcode") is None
+    config = load_config(tmp_path, environ={"GROQ_API_KEY": ""})
+    assert config.api_key_for("groq") is None
 
 
 def test_test_command_must_be_a_list(tmp_path: Path) -> None:
@@ -147,7 +144,7 @@ def test_test_section_defaults(tmp_path: Path) -> None:
     assert config.test.timeout_s == 60
     assert config.test.max_requests == 25
     assert config.test.scenarios == ["S01", "S02", "S03", "S04", "S05", "S06"]
-    assert config.test.base_url_env == ["BHARATCODE_BASE_URL", "OPENAI_BASE_URL"]
+    assert config.test.base_url_env == ["OPENAI_BASE_URL"]
 
 
 def test_test_expectations_are_validated(tmp_path: Path) -> None:
@@ -186,7 +183,7 @@ def test_max_output_tokens_is_capped(tmp_path: Path) -> None:
 
 def test_override_secrets_are_rejected(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="must not contain secrets"):
-        load_config(tmp_path, {"providers": {"bharatcode": {"api_key": "x"}}}, environ=NO_ENV)
+        load_config(tmp_path, {"providers": {"groq": {"api_key": "x"}}}, environ=NO_ENV)
 
 
 def test_explain_provider_must_exist(tmp_path: Path) -> None:
@@ -217,3 +214,39 @@ def test_retry_policy_defaults_and_delay() -> None:
 def test_retry_policy_rejects_max_below_base() -> None:
     with pytest.raises(ValueError, match="max_delay_s"):
         RetryPolicy(base_delay_s=5, max_delay_s=1)
+
+
+# --- a removed provider (ADR-040) -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("toml_text", "environ", "where"),
+    [
+        ('[project]\nprovider = "bharatcode"\n', NO_ENV, "provider"),
+        ("", {"FLIGHTCHECK_PROVIDER": "bharatcode"}, "provider"),
+        ("[providers.bharatcode.timeout]\nread_s = 120\n", NO_ENV, "[providers.bharatcode]"),
+        (
+            '[providers.mine]\nkind = "bharatcode"\nbase_url = "https://x.example/v1"\n',
+            NO_ENV,
+            "[providers.mine]",
+        ),
+        ('[explain]\nllm = "bharatcode"\n', NO_ENV, "explain.llm"),
+        ("", {"FLIGHTCHECK_LLM": "bharatcode"}, "explain.llm"),
+        ('[explain]\nprovider = "bharatcode"\n', NO_ENV, "explain.provider"),
+    ],
+)
+def test_naming_the_removed_provider_says_what_to_use_instead(
+    tmp_path: Path, toml_text: str, environ: dict[str, str], where: str
+) -> None:
+    write_config(tmp_path, toml_text)
+    with pytest.raises(ConfigError) as info:
+        load_config(tmp_path, environ=environ)
+    assert info.value.exit_code == 2
+    assert REMOVED_PROVIDER_MESSAGE in info.value.message and f": {where}." in info.value.message
+    assert info.value.hint and "groq" in info.value.hint
+
+
+def test_every_place_that_names_the_removed_provider_is_listed(tmp_path: Path) -> None:
+    write_config(tmp_path, '[project]\nprovider = "bharatcode"\n[explain]\nllm = "bharatcode"\n')
+    with pytest.raises(ConfigError, match=r"provider, explain\.llm\."):
+        load_config(tmp_path, environ=NO_ENV)

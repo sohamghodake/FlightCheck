@@ -39,7 +39,7 @@ class MockServerError(FlightCheckError):
 class MockServer:
     """Context manager running the mock on ``http://127.0.0.1:<free port>``.
 
-    ``base_url`` is ``http://127.0.0.1:<port>/api/model/v1``; ``recorder`` holds the traffic.
+    ``base_url`` is ``http://127.0.0.1:<port>/v1``; ``recorder`` holds the traffic.
     A streamed answer is recorded just after its last byte is sent, so a fast client can finish
     reading before its exchange appears: read the recorder after :meth:`stop`, which waits for
     in-flight requests (Uvicorn graceful shutdown).

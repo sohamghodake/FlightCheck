@@ -46,7 +46,7 @@ def chat_finish_state(finish_reason: Any, has_tool_calls: bool) -> FinishState:
     """Chat Completions ``finish_reason`` → :class:`FinishState`.
 
     ``length`` is documented (output budget exhausted, even with HTTP 200). ``stop`` and
-    ``tool_calls`` follow OpenAI ([UNVERIFIED] for BharatCode). ``stop`` together with tool
+    ``tool_calls`` are OpenAI's and Groq's (C11). ``stop`` together with tool
     calls (OpenAI does this when ``tool_choice`` forces a function) counts as ``TOOL_CALLS``:
     the calls are finished. Anything else, including a missing value, is ``UNKNOWN``.
     """
@@ -60,10 +60,9 @@ def chat_finish_state(finish_reason: Any, has_tool_calls: bool) -> FinishState:
 
 
 def responses_finish_state(status: Any, has_function_calls: bool) -> FinishState:
-    """Responses ``status`` → :class:`FinishState`. ``incomplete`` is documented (cut short
-    even with HTTP 200); ``completed`` and ``failed`` follow OpenAI ([UNVERIFIED] for
-    BharatCode). Anything else
-    (``in_progress``, ``cancelled``, missing) is ``UNKNOWN``."""
+    """Responses ``status`` → :class:`FinishState` (values: R10). ``incomplete`` means cut
+    short even with HTTP 200. Anything else (``in_progress``, ``cancelled``, missing) is
+    ``UNKNOWN``."""
     if status == "completed":
         return FinishState.TOOL_CALLS if has_function_calls else FinishState.COMPLETE
     if status == "incomplete":
@@ -113,7 +112,7 @@ class NormalizedResponse(BaseModel):
         return self.finish_state in (FinishState.COMPLETE, FinishState.TOOL_CALLS)
 
     def executable_tool_calls(self) -> list[ToolCall]:
-        """BharatCode: "do not execute incomplete tool calls"."""
+        """The finished tool calls: an incomplete call must never be executed."""
         if self.finish_state is not FinishState.TOOL_CALLS:
             return []
         return [call for call in self.tool_calls if call.complete]

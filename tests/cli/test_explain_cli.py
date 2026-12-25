@@ -29,9 +29,9 @@ from flightcheck.diagnostics.fake_llm import FAKE_PREFIX
 from flightcheck.reporting.json_report import REPORT_FILENAME, read_report, report_to_json
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-APP = REPO_ROOT / "tests" / "fixtures" / "apps" / "bc_bad_tool_pairing"
+APP = REPO_ROOT / "tests" / "fixtures" / "apps" / "groq_bad_tool_pairing"
 runner = CliRunner()
-KEY = "bc_live_" + "cliTestKey123456"
+KEY = "gsk_" + "cliGroqTestKey0001"
 
 
 def _deterministic(rep: Report) -> str:
@@ -98,44 +98,6 @@ def test_json_format_prints_only_the_path(scan_report: Path, tmp_path: Path) -> 
     assert suggestion.fallback_reason == "llm_none" and suggestion.remediation
 
 
-def test_dry_run_prints_the_payload_and_sends_nothing(
-    scan_report: Path, no_send: list[str]
-) -> None:
-    env = {"BHARATCODE_API_KEY": KEY}
-    result = _explain(str(scan_report), "--dry-run", "--llm", "bharatcode", env=env)
-    assert result.exit_code == 0, result.output
-    assert "Request 1 of 1: POST https://bharatcode.ai/api/model/v1/responses" in result.stdout
-    assert '"store": false' in result.stdout and '"max_output_tokens": 4000' in result.stdout
-    assert "nothing was sent" in result.stdout
-    assert KEY not in result.output and "Bearer" not in result.output
-    assert "Send to BharatCode?" not in result.stderr  # no consent needed: nothing leaves
-    assert not scan_report.with_name("flightcheck-report.explained.json").exists()
-    assert no_send == []
-
-
-def test_non_interactive_bharatcode_without_yes_exits_2(
-    scan_report: Path, no_send: list[str]
-) -> None:
-    # CliRunner's stdin is not a TTY.
-    result = _explain(str(scan_report), "--llm", "bharatcode", env={"BHARATCODE_API_KEY": KEY})
-    assert result.exit_code == 2, result.output
-    assert "not interactive" in result.stderr and "--yes" in result.stderr
-    assert "Send to BharatCode?" in result.stderr  # the panel shows what would be sent
-    assert "Secrets matching known patterns have been redacted" in result.stderr
-    assert not scan_report.with_name("flightcheck-report.explained.json").exists()
-    assert no_send == []
-    assert KEY not in result.output
-
-
-def test_default_backend_with_a_key_needs_consent_too(
-    scan_report: Path, no_send: list[str]
-) -> None:
-    result = _explain(str(scan_report), env={"BHARATCODE_API_KEY": KEY})
-    assert result.exit_code == 2, result.output
-    assert "Destination: https://bharatcode.ai/api/model/v1/responses" in result.stderr
-    assert no_send == []
-
-
 def test_ci_true_counts_as_non_interactive(
     scan_report: Path, no_send: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -148,8 +110,8 @@ def test_ci_true_counts_as_non_interactive(
     assert render_module.is_interactive({}) is True
     assert render_module.is_interactive({"CI": "true"}) is False
     monkeypatch.setenv("CI", "true")
-    env = {"BHARATCODE_API_KEY": KEY}
-    result = _explain(str(scan_report), "--llm", "bharatcode", env=env)
+    env = {"GROQ_API_KEY": KEY}
+    result = _explain(str(scan_report), "--llm", "groq", env=env)
     assert result.exit_code == 2, result.output
     assert no_send == []
 
@@ -158,8 +120,8 @@ def test_interactive_decline_sends_nothing_and_falls_back(
     scan_report: Path, no_send: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(app_module, "is_interactive", lambda: True)
-    env = {"BHARATCODE_API_KEY": KEY}
-    result = _explain(str(scan_report), "--llm", "bharatcode", env=env, input="n\n")
+    env = {"GROQ_API_KEY": KEY}
+    result = _explain(str(scan_report), "--llm", "groq", env=env, input="n\n")
     assert result.exit_code == 0, result.output
     assert "Proceed?" in result.stderr
     assert "consent_declined" in result.stdout
@@ -168,22 +130,25 @@ def test_interactive_decline_sends_nothing_and_falls_back(
     assert no_send == []
 
 
+def test_groq_without_a_key_is_no_key_exit_0(
+    scan_report: Path, no_send: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    result = _explain(str(scan_report), "--llm", "groq")
+    assert result.exit_code == 0, result.output
+    assert "no_key" in result.stdout and "Send to Groq?" not in result.stderr
+    assert no_send == []
+
+
 def test_yes_with_the_network_disabled_is_a_fallback_exit_0(scan_report: Path) -> None:
     # FLIGHTCHECK_NO_NETWORK=1 is set for every test: consent is given, nothing can be sent.
-    env = {"BHARATCODE_API_KEY": KEY}
-    result = _explain(str(scan_report), "--llm", "bharatcode", "--yes", env=env)
+    env = {"GROQ_API_KEY": KEY}
+    result = _explain(str(scan_report), "--llm", "groq", "--yes", env=env)
     assert result.exit_code == 0, result.output
     assert "network_disabled" in result.stdout and "FLIGHTCHECK_NO_NETWORK" in result.stdout
     explained = read_report(scan_report.with_name("flightcheck-report.explained.json"))
     assert {s.fallback_reason for s in explained.ai_suggestions} == {"network_disabled"}
     assert KEY not in result.output
-
-
-def test_bharatcode_without_a_key_is_no_key_exit_0(scan_report: Path, monkeypatch) -> None:
-    monkeypatch.delenv("BHARATCODE_API_KEY", raising=False)
-    result = _explain(str(scan_report), "--llm", "bharatcode")
-    assert result.exit_code == 0, result.output
-    assert "no_key" in result.stdout and "Send to BharatCode?" not in result.stderr
 
 
 def test_test_command_report_through_the_fake_backend(tmp_path: Path) -> None:
@@ -305,7 +270,7 @@ def test_html_formats_write_the_explained_html(scan_report: Path, no_send: list[
         f"HTML report written: {explained_html}",
     ]
     html = explained_html.read_text(encoding="utf-8")
-    assert "fake LLM, offline; not generated by BharatCode" in html
+    assert "fake LLM, offline; not generated by a model" in html
     assert 'id="ai"' in html and "FC-GEN-007" in html
     explained_html.unlink()
     result = _explain(str(scan_report), "--llm", "fake", "--format", "all", "--repo", str(APP))
@@ -371,11 +336,11 @@ def test_snippets_with_a_wrong_repo_note_the_omission(scan_report: Path, tmp_pat
 def test_snippets_with_the_right_repo_list_files_in_the_consent_panel(
     scan_report: Path, no_send: list[str]
 ) -> None:
-    env = {"BHARATCODE_API_KEY": KEY}
+    env = {"GROQ_API_KEY": KEY}
     result = _explain(
         str(scan_report),
         "--llm",
-        "bharatcode",
+        "groq",
         "--context",
         "snippets",
         "--repo",
@@ -394,14 +359,14 @@ def test_help_lists_explain_as_available() -> None:
 
 # --- Groq backend (phase G5, ADR-039) ----------------------------------------------------------
 
-GROQ_KEY = "gsk_" + "cliGroqTestKey0001"
-
 
 def test_groq_dry_run_needs_no_key_and_sends_nothing(scan_report: Path, no_send: list[str]) -> None:
     result = _explain(str(scan_report), "--dry-run", "--llm", "groq", env={"GROQ_API_KEY": ""})
     assert result.exit_code == 0, result.output
     assert "the 1 request(s) that --llm groq would send" in result.stdout
-    assert "POST https://api.groq.com/openai/v1/chat/completions" in result.stdout
+    assert "Request 1 of 1: POST https://api.groq.com/openai/v1/chat/completions" in result.stdout
+    assert "nothing was sent" in result.stdout and "Bearer" not in result.output
+    assert not scan_report.with_name("flightcheck-report.explained.json").exists()
     assert '"max_completion_tokens": 4000' in result.stdout
     assert '"strict": true' in result.stdout and '"reasoning_effort": "low"' in result.stdout
     assert "Destination: https://api.groq.com/openai/v1/chat/completions" in result.stderr
@@ -412,21 +377,23 @@ def test_groq_dry_run_needs_no_key_and_sends_nothing(scan_report: Path, no_send:
 def test_groq_without_yes_in_a_non_interactive_session_exits_2(
     scan_report: Path, no_send: list[str]
 ) -> None:
-    result = _explain(str(scan_report), "--llm", "groq", env={"GROQ_API_KEY": GROQ_KEY})
+    result = _explain(str(scan_report), "--llm", "groq", env={"GROQ_API_KEY": KEY})
     assert result.exit_code == 2, result.output
     assert "Destination: https://api.groq.com/openai/v1/chat/completions (Groq;" in result.stderr
-    assert "Send to Groq?" in result.stderr
+    assert "not interactive" in result.stderr and "--yes" in result.stderr
+    assert "Send to Groq?" in result.stderr  # the panel shows what would be sent
+    assert "Secrets matching known patterns have been redacted" in result.stderr
     assert "Provider:    Groq (api.groq.com)" in result.stderr
-    assert GROQ_KEY not in result.output and no_send == []
+    assert KEY not in result.output and no_send == []
     assert not scan_report.with_name("flightcheck-report.explained.json").exists()
 
 
 def test_a_groq_key_alone_does_not_choose_groq(scan_report: Path, no_send: list[str]) -> None:
-    result = _explain(str(scan_report), env={"GROQ_API_KEY": GROQ_KEY, "BHARATCODE_API_KEY": ""})
+    result = _explain(str(scan_report), env={"GROQ_API_KEY": KEY})
     assert result.exit_code == 0, result.output
     assert "Destination: none" in result.stderr and "Send to Groq?" not in result.stderr
     suggestion = read_report(scan_report.with_name("flightcheck-report.explained.json"))
-    assert suggestion.ai_suggestions[0].fallback_reason == "no_key"
+    assert suggestion.ai_suggestions[0].fallback_reason == "llm_none"
     assert no_send == []
 
 
@@ -477,11 +444,11 @@ def test_groq_with_yes_through_an_injected_transport(
             config, catalogue=orchestrator.check_catalogue(), transport=transport
         ),
     )
-    result = _explain(str(scan_report), "--llm", "groq", "--yes", env={"GROQ_API_KEY": GROQ_KEY})
+    result = _explain(str(scan_report), "--llm", "groq", "--yes", env={"GROQ_API_KEY": KEY})
     assert result.exit_code == 0, result.output
-    assert "Send to Groq?" in result.stderr and GROQ_KEY not in result.output
+    assert "Send to Groq?" in result.stderr and KEY not in result.output
     assert seen and seen[0].url.host == "api.groq.com"
-    assert seen[0].headers["authorization"] == f"Bearer {GROQ_KEY}"
+    assert seen[0].headers["authorization"] == f"Bearer {KEY}"
     original = read_report(scan_report)
     explained = read_report(scan_report.with_name("flightcheck-report.explained.json"))
     assert _deterministic(explained) == _deterministic(original)

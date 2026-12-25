@@ -31,7 +31,7 @@ class MockStep(BaseModel):
 
     Common ``params``: ``scenario`` (ID used in markers and call IDs, default ``"mock"``),
     ``text`` (answer text). ``HTTP_ERROR``: ``status`` (default 503), ``message``, ``code``
-    (BharatCode routes only), ``retry_after``, ``headers`` (``retry-after`` and
+    (generic routes only), ``retry_after``, ``headers`` (``retry-after`` and
     ``x-ratelimit-*`` only; on Groq routes ``retry-after`` only with 429, contract E5).
     ``DELAY``: ``seconds`` (default 1.0). ``STREAM_FAIL_AFTER``: ``n``
     (default 2). Any action answering a stream request: ``interval_s`` (seconds between SSE

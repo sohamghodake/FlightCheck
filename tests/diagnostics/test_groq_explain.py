@@ -29,7 +29,7 @@ from diag_support import (
 )
 
 from flightcheck.core.config import FlightCheckConfig, load_config
-from flightcheck.core.models import Report
+from flightcheck.core.models import Finding, Report
 from flightcheck.diagnostics import contract_excerpts as ce
 from flightcheck.diagnostics.prompt import (
     GROQ_LIMITS,
@@ -43,19 +43,13 @@ from flightcheck.mock.faults import MockAction as A
 from flightcheck.orchestrator import check_catalogue
 from flightcheck.providers.base import ChatRequest
 from flightcheck.providers.groq import GroqAdapter
-from flightcheck.runtime.validators import meta_for
+from flightcheck.runtime.validators import CHECKS, meta_for
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 
-def cfg(
-    root: Path, *, groq: str | None = FAKE_KEY, bc: str | None = None, **explain: Any
-) -> FlightCheckConfig:
-    environ = {}
-    if groq:
-        environ["GROQ_API_KEY"] = groq
-    if bc:
-        environ["BHARATCODE_API_KEY"] = bc
+def cfg(root: Path, *, groq: str | None = FAKE_KEY, **explain: Any) -> FlightCheckConfig:
+    environ = {"GROQ_API_KEY": groq} if groq else {}
     return load_config(root, {"explain": explain} if explain else None, environ=environ)
 
 
@@ -81,13 +75,7 @@ def explain(rep: Report, config: FlightCheckConfig, transport: Any = None, **kw:
 
 def test_default_is_not_groq_even_with_a_groq_key(tmp_path: Path) -> None:
     plan = service(cfg(tmp_path)).prepare(gq_report(), ExplainOptions())
-    assert (plan.backend, plan.reason, plan.needs_consent) == ("none", "no_key", False)
-    assert plan.target == "bharatcode"
-
-
-def test_default_with_a_bharatcode_key_is_unchanged(tmp_path: Path) -> None:
-    plan = service(cfg(tmp_path, bc=FAKE_KEY)).prepare(gq_report(), ExplainOptions())
-    assert plan.backend == "bharatcode" and plan.destination.endswith("/responses")
+    assert (plan.backend, plan.reason, plan.needs_consent) == ("none", "llm_none", False)
 
 
 def test_groq_without_a_key_falls_back_without_asking(tmp_path: Path) -> None:
@@ -105,7 +93,7 @@ def test_groq_without_a_key_falls_back_without_asking(tmp_path: Path) -> None:
 
 def test_groq_plan_names_groq_and_its_host(tmp_path: Path) -> None:
     plan = service(cfg(tmp_path, llm="groq")).prepare(gq_report(), ExplainOptions())
-    assert plan.backend == "groq" and plan.target == "groq" and plan.needs_consent
+    assert plan.backend == "groq" and plan.needs_consent
     assert plan.destination == GROQ_URL and plan.host == "api.groq.com"
     info = plan.consent_info()
     assert (info.provider, info.host) == ("Groq", "api.groq.com")
@@ -296,7 +284,7 @@ def test_a_long_text_is_redacted_before_it_is_cut() -> None:
     """The adapter redacts answers already; this layer must hold on its own too."""
     item = explanation("FC-GQ-007", ["f-1"])
     item["summary"] = "x" * 590 + " " + "gsk_" + "a1B2" * 10
-    batch = _parse_batch(batch_json(item), fit=True)
+    batch = _parse_batch(batch_json(item))
     assert "a1B2" not in batch.explanations[0].summary
 
 
@@ -354,36 +342,38 @@ def test_http_errors_become_fallbacks(
 # --- Contract excerpts and catalogue -----------------------------------------------------------
 
 
-def test_groq_groups_get_groq_rows_and_bharatcode_reports_are_unchanged(tmp_path: Path) -> None:
+def other(rule_id: str = "FC-GEN-004") -> Finding:
+    """A finding on a call site that is not Groq's."""
+    item = finding(rule_id)
+    item.provider = "openai_compatible_unknown"
+    return item
+
+
+def test_groq_groups_get_groq_rows(tmp_path: Path) -> None:
     plan = service(cfg(tmp_path, llm="groq")).prepare(gq_report(), ExplainOptions())
     document = json.loads(plan.calls[0].input_text)
     assert document["provider"] == "groq"
     assert document["contract_excerpts"]["FC-GQ-007"].startswith("[VERIFIED")
     assert "Groq C2:" in document["contract_excerpts"]["FC-GQ-007"]
-
-    bc_plan = service(cfg(tmp_path, bc=FAKE_KEY)).prepare(report([finding()]), ExplainOptions())
-    bc_doc = json.loads(bc_plan.calls[0].input_text)
-    assert bc_doc["provider"] == "bharatcode"
-    assert bc_doc["contract_excerpts"] == ce.excerpts_for(["FC-BC-001"])
-    assert bc_plan.calls[0].request.instructions == INSTRUCTIONS
-
-
-def test_a_bharatcode_report_explained_by_groq_keeps_bharatcode_excerpts(tmp_path: Path) -> None:
-    plan = service(cfg(tmp_path, llm="groq")).prepare(report([finding()]), ExplainOptions())
-    document = json.loads(plan.calls[0].input_text)
-    assert document["provider"] == "bharatcode"
     system = plan.payloads()[0]["messages"][0]["content"]
     assert system == INSTRUCTIONS + GROQ_LIMITS + GROQ_NO_PATCH
 
 
-def test_mixed_groups_name_both_contracts(tmp_path: Path) -> None:
+def test_findings_about_another_provider_get_no_contract(tmp_path: Path) -> None:
+    plan = service(cfg(tmp_path, llm="groq")).prepare(report([other()]), ExplainOptions())
+    document = json.loads(plan.calls[0].input_text)
+    assert document["provider"] == "none" and document["contract_excerpts"] == {}
+    system = plan.payloads()[0]["messages"][0]["content"]
+    assert "No provider contract is provided" in system and "Groq" not in system
+
+
+def test_mixed_groups_say_which_ones_have_a_contract(tmp_path: Path) -> None:
     gq = gq_report().findings[0]
-    plan = service(cfg(tmp_path, llm="groq")).prepare(report([gq, finding()]), ExplainOptions())
+    plan = service(cfg(tmp_path, llm="groq")).prepare(report([gq, other()]), ExplainOptions())
     document = json.loads(plan.calls[0].input_text)
     assert document["provider"] == "mixed"
-    assert "Groq C2" in document["contract_excerpts"]["FC-GQ-007"]
-    assert "[VERIFIED] Responses" in document["contract_excerpts"]["FC-BC-001"]
-    assert "each names its contract" in plan.payloads()[0]["messages"][0]["content"]
+    assert document["contract_excerpts"].keys() == {"FC-GQ-007"}
+    assert "only for the groups that have one" in plan.payloads()[0]["messages"][0]["content"]
 
 
 def _groq_test_report() -> Report:
@@ -400,16 +390,14 @@ def test_needs_review_checks_on_a_groq_run_use_groq_texts_and_rows(tmp_path: Pat
     assert (group.title, group.remediation, group.contract) == (title, remediation, "groq")
     document = json.loads(plan.calls[0].input_text)
     assert "Groq E9:" in document["contract_excerpts"]["FC-RT-041"]
-    assert "BharatCode" not in group.remediation
 
 
 def test_check_catalogue_is_provider_aware() -> None:
-    bharatcode, groq = check_catalogue(), check_catalogue("groq")
-    assert bharatcode.keys() == groq.keys()
-    assert bharatcode["FC-RT-040"] == meta_for("FC-RT-040", "bharatcode")[:2]
+    generic, groq = check_catalogue(), check_catalogue("groq")
+    assert generic.keys() == groq.keys() == CHECKS.keys()
+    assert generic["FC-RT-040"] == meta_for("FC-RT-040", "openai_compatible")[:2]
     assert groq["FC-RT-040"] == meta_for("FC-RT-040", "groq")[:2]
-    assert groq["FC-RT-040"] != bharatcode["FC-RT-040"]
-    assert check_catalogue("bharatcode") == bharatcode
+    assert groq["FC-RT-040"] != generic["FC-RT-040"]
 
 
 def test_scan_provider_groq_marks_neutral_findings_groq(tmp_path: Path) -> None:
@@ -421,7 +409,7 @@ def test_scan_provider_groq_marks_neutral_findings_groq(tmp_path: Path) -> None:
     assert plan.selection.groups[0].contract == "groq"
     rep.metadata.options["provider"] = "auto"
     plan = service(cfg(tmp_path, llm="groq")).prepare(rep, ExplainOptions())
-    assert plan.selection.groups[0].contract == "bharatcode"
+    assert plan.selection.groups[0].contract == "none"
 
 
 GROQ_CONTRACT = Path(__file__).resolve().parents[2] / "docs" / "GROQ_CONTRACT.md"
@@ -436,7 +424,6 @@ def test_every_groq_excerpt_matches_its_contract_row_verbatim() -> None:
 
 
 def test_every_groq_rule_and_check_has_rows() -> None:
-    from flightcheck.runtime.validators import CHECKS
     from flightcheck.scanner.engine import load_builtin_rules
 
     rows = {row for used in ce.GROQ_RULE_ROWS.values() for row in used}

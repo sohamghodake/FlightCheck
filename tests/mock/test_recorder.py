@@ -19,11 +19,11 @@ def record(rec: TrafficRecorder, **overrides: object) -> RecordedExchange:
     kwargs: dict = {
         "seq": rec.next_seq(),
         "method": "POST",
-        "path": "/api/model/v1/responses",
+        "path": "/v1/responses",
         "endpoint": Endpoint.RESPONSES,
         "headers": {"Authorization": "Bearer fc-fake-key", "Content-Type": "application/json"},
         "fake_key": "fc-fake-key",
-        "request_json": {"model": "qwen-3.8-27b", "input": "hi"},
+        "request_json": {"model": "fc-test-model", "input": "hi"},
         "raw_body": b"",
         "stream": False,
         "step_id": "s1",
@@ -84,7 +84,7 @@ def test_record_builds_exchange() -> None:
     ex = record(rec)
     assert ex.seq == 1 and ex.at_ms >= 0
     assert ex.request_headers["authorization"] == FAKE_KEY_MARK
-    assert ex.request_sha256 == canonical_sha256({"model": "qwen-3.8-27b", "input": "hi"})
+    assert ex.request_sha256 == canonical_sha256({"model": "fc-test-model", "input": "hi"})
     assert rec.list() == [ex] and len(rec) == 1
     rec.list().clear()  # a snapshot, not the internal list
     assert len(rec) == 1
@@ -111,7 +111,7 @@ def test_planted_live_key_never_recorded() -> None:
         rec,
         headers={"Authorization": f"Bearer {LIVE_KEY}", "X-Debug": LIVE_KEY},
         request_json={
-            "model": "qwen-3.8-27b",
+            "model": "fc-test-model",
             "input": [{"role": "user", "content": f"my key is {LIVE_KEY}"}],
             "metadata": {"api_key": LIVE_KEY},
         },

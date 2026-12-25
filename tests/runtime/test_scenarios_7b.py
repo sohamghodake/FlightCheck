@@ -60,10 +60,8 @@ def ex(
     headers: dict[str, str] | None = None,
     **summary: Any,
 ) -> RecordedExchange:
-    body = body if body is not None else {"model": "qwen-3.8-27b", "input": "hi", "store": False}
-    path = "/api/model/v1/" + (
-        "responses" if endpoint is Endpoint.RESPONSES else "chat/completions"
-    )
+    body = body if body is not None else {"model": "fc-test-model", "input": "hi", "store": False}
+    path = "/v1/" + ("responses" if endpoint is Endpoint.RESPONSES else "chat/completions")
     return RecordedExchange(
         seq=seq,
         at_ms=seq * 1000,
@@ -138,7 +136,7 @@ def truncated_call(seq: int = 1, **kw: Any) -> RecordedExchange:
 
 def tool_result_body(call_id: str) -> dict[str, Any]:
     return {
-        "model": "qwen-3.8-27b",
+        "model": "fc-test-model",
         "store": False,
         "input": [
             {"role": "user", "content": "hi"},
@@ -329,7 +327,7 @@ def test_rt022_tool_result_for_truncated_call_fails() -> None:
 
 def test_rt022_chat_tool_message_counts() -> None:
     body = {
-        "model": "qwen-3.8-27b",
+        "model": "fc-test-model",
         "messages": [
             {"role": "user", "content": "hi"},
             {"role": "tool", "tool_call_id": CALL_ID, "content": "{}"},
@@ -482,8 +480,8 @@ def statuses(report: Report, scenario_id: str) -> dict[str, CheckStatus]:
 
 
 @pytest.mark.slow
-def test_item_14_bc_bad_truncation_fails_rt022_and_rt023() -> None:
-    report = run_app("bc_bad_truncation", ["S03", "S05"])
+def test_item_14_groq_bad_truncation_fails_rt022_and_rt023() -> None:
+    report = run_app("groq_bad_truncation", ["S03", "S05"])
     assert statuses(report, "S05")["FC-RT-022"] is FAILED
     assert statuses(report, "S03")["FC-RT-023"] is FAILED
     runtime = {f.rule_id for f in report.findings if f.kind is FindingKind.RUNTIME}
@@ -492,29 +490,29 @@ def test_item_14_bc_bad_truncation_fails_rt022_and_rt023() -> None:
 
 @pytest.mark.slow
 def test_item_14_good_app_meets_on_truncation() -> None:
-    report = run_app("bc_good_responses_tools", ["S03", "S05"], on_truncation="nonzero_exit")
+    report = run_app("groq_good_responses_tools", ["S03", "S05"], on_truncation="nonzero_exit")
     s03 = statuses(report, "S03")
     assert s03["FC-RT-020"] is PASSED and s03["FC-RT-023"] is PASSED
     assert statuses(report, "S05")["FC-RT-022"] is PASSED
-    unset = run_app("bc_good_responses_tools", ["S03"])
+    unset = run_app("groq_good_responses_tools", ["S03"])
     assert statuses(unset, "S03")["FC-RT-020"] is NEEDS_REVIEW
 
 
 @pytest.mark.slow
-def test_item_14_bc_bad_stream_rt030() -> None:
-    unset = run_app("bc_bad_stream", ["S06"])
+def test_item_14_groq_bad_responses_stream_rt030() -> None:
+    unset = run_app("groq_bad_responses_stream", ["S06"])
     s06 = next(s for s in unset.scenarios if s.scenario_id == "S06")
     assert statuses(unset, "S06")["FC-RT-030"] is NEEDS_REVIEW
     assert s06.app_run is not None and s06.app_run.exit_code == 0  # the SDK does not raise
     assert s06.exchanges[0].stream and s06.exchanges[0].response_summary["finish"] == "failed"
-    strict = run_app("bc_bad_stream", ["S06"], on_stream_failure="nonzero_exit")
+    strict = run_app("groq_bad_responses_stream", ["S06"], on_stream_failure="nonzero_exit")
     assert statuses(strict, "S06")["FC-RT-030"] is FAILED
     assert "FC-RT-030" in {f.rule_id for f in strict.findings if f.kind is FindingKind.RUNTIME}
 
 
 @pytest.mark.slow
 def test_non_stream_s06_is_retried_by_the_sdk_and_reported_at_info() -> None:
-    report = run_app("bc_good_responses_tools", ["S06"])
+    report = run_app("groq_good_responses_tools", ["S06"])
     s06 = next(s for s in report.scenarios if s.scenario_id == "S06")
     check = next(c for c in s06.checks if c.check_id == "FC-RT-030")
     assert s06.exchanges[0].response_status == 500

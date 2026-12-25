@@ -1,7 +1,7 @@
 """FastAPI app for the contract-aware mock (plan §18.1; Phases 5A and 5B; Groq routes in G4).
 
-One app serves two route families on the same port (ADR-038): BharatCode's under
-``base_path`` (default ``/api/model/v1``), answered exactly as before, and Groq's under
+One app serves two route families on the same port (ADR-038, ADR-040): generic OpenAI-shaped ones
+under ``base_path`` (default ``/v1``), which imitate no provider in particular, and Groq's under
 ``/openai/v1`` (``GET /openai/v1/models``, ``POST /openai/v1/responses``,
 ``POST /openai/v1/chat/completions``). The route prefix alone selects the behaviour, so an
 OpenAI-SDK app with base URL ``<mock>/openai/v1`` and a groq-SDK app with base URL ``<mock>``
@@ -13,15 +13,15 @@ fields (C13, ST2, ST3), the documented Groq 400s (C2, C4, M4, S8) and, labelled 
 ``received_ms`` (arrival time, for FC-RT-044).
 
 Order of checks per request (each failure is recorded and answered with an OpenAI-style error
-body carrying ``x-request-id``; the body shape and codes are [UNVERIFIED] for BharatCode):
+body; generic routes add ``x-request-id``):
 
 1. request limit (``max_requests``) → 429 ``flightcheck_request_limit``;
 2. bearer token missing or blank → 401; a token other than ``fake_key`` is accepted and
    flagged (``response_summary["auth"] == "other_key"``, header stored as ``[REDACTED]``);
-3. ``GET /models`` → the documented model IDs;
+3. ``GET /models`` → Groq's catalogue, or one made-up model on a generic route;
 4. body not a JSON object → 400;
-5. ``/responses`` only: the documented 400s (ADR-014) — ``store: true``,
-   ``previous_response_id``, non-function (hosted) tools, ``background: true``, audio/file input;
+5. Groq routes only: the contract 400s of ``core.contract`` (ADR-014, ADR-038). A generic route
+   has no contract to enforce: FlightCheck checks no other provider's rules (ADR-040);
 6. the next scripted step from the :class:`FaultScript`, answered as JSON or, for
    ``stream: true``, as SSE (``text/event-stream``; ADR-015). ``HTTP_ERROR`` is a JSON error
    even on a stream request (it happens before the stream starts); ``DELAY`` waits before the
@@ -48,7 +48,6 @@ from flightcheck.core.contract import (
     Violation,
     groq_chat_contract_violations,
     groq_responses_contract_violations,
-    responses_contract_violations,
 )
 from flightcheck.core.logging import get_logger
 from flightcheck.core.models import Endpoint
@@ -57,7 +56,7 @@ from flightcheck.mock import payloads
 from flightcheck.mock.faults import FaultScript, MockAction, MockStep
 from flightcheck.mock.recorder import TrafficRecorder, auth_status
 
-DEFAULT_BASE_PATH = "/api/model/v1"
+DEFAULT_BASE_PATH = "/v1"
 GROQ_ROUTE_PREFIX = "/openai/v1"  # Groq's OpenAI-compatible prefix (contract A1, K4)
 DEFAULT_MAX_REQUESTS = 25
 MAX_DELAY_S = 600.0
@@ -292,8 +291,7 @@ class _MockService:
         ex.summary["auth"] = auth
         if auth == "missing":
             ex.step_id = "auth"
-            # The 401 body and code are [UNVERIFIED] for both providers (OpenAI's code is used
-            # on BharatCode routes; Groq routes send no code, E1).
+            # OpenAI's code on generic routes; Groq routes send no code (E1).
             return _error(
                 401, "Missing bearer token in the Authorization header.", "invalid_api_key", groq
             )
@@ -302,7 +300,7 @@ class _MockService:
             return _Answer(200, payloads.groq_models_list() if groq else payloads.models_list())
 
         ex.raw_body = await request.body()
-        # The answer to a malformed body is [UNVERIFIED] for both providers; a 400 is assumed.
+        # The answer to a malformed body is [UNVERIFIED] for Groq; a 400 is assumed.
         try:
             parsed = await request.json()
         except ValueError:
@@ -326,12 +324,6 @@ class _MockService:
                 if not violations[0].status_documented:
                     ex.summary["status_observed_once"] = True
                 return _error(400, _groq_violation_message(violations[0]), violations[0].code, groq)
-        elif ex.endpoint is Endpoint.RESPONSES:
-            violations = responses_contract_violations(parsed)
-            if violations:
-                ex.step_id = "contract"
-                ex.summary["violations"] = [v.field for v in violations]
-                return _error(400, violations[0].message, violations[0].code)
         step = self.script.next_step()
         ex.step_id = step.id
         ex.summary["action"] = str(step.action)
@@ -408,7 +400,7 @@ def create_mock_app(
     max_requests: int = DEFAULT_MAX_REQUESTS,
 ) -> FastAPI:
     """Build the mock. Routes: ``GET {base}/models``, ``POST {base}/responses``,
-    ``POST {base}/chat/completions`` (BharatCode behaviour) and the same three under
+    ``POST {base}/chat/completions`` (generic, OpenAI-shaped) and the same three under
     ``/openai/v1`` (Groq behaviour, ADR-038); anything else is a recorded 404/405."""
     service = _MockService(script, recorder, fake_key, max_requests)
     base = "/" + base_path.strip("/") if base_path.strip("/") else ""

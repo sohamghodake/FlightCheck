@@ -36,11 +36,11 @@ def project(tmp_path: Path) -> tuple[Path, Path]:
         "main.py": (
             "import os\nfrom openai import OpenAI\n"
             + w("module_level")
-            + "client = OpenAI(base_url='https://bharatcode.ai/api/model/v1', api_key=os.environ"
-            "['BHARATCODE_API_KEY'])\n"
+            + "client = OpenAI(base_url='https://api.groq.com/openai/v1', api_key=os.environ"
+            "['GROQ_API_KEY'])\n"
             "def deco(fn):\n    " + w("decorator") + "    return fn\n"
             "@deco\ndef ask(q):\n"
-            "    return client.responses.create(model='qwen-3.8-27b', input=q, store=True)\n"
+            "    return client.responses.create(model='openai/gpt-oss-20b', input=q, store=True)\n"
             "class Holder:\n    " + w("class_body") + "\n"
             "if __name__ == '__main__':\n    " + w("dunder_main")
         ),
@@ -65,12 +65,12 @@ def test_scan_explain_and_report_never_execute_the_project(
     root, sentinel = project
     out = tmp_path / "out"
     result = _invoke("scan", str(root), "--output", str(out), "--format", "all", "-vv")
-    assert result.exit_code == 1, result.output  # FC-BC-001 store=True is high
-    assert "FC-BC-001" in result.stdout
+    assert result.exit_code == 1, result.output  # FC-GQ-001 store=True is high
+    assert "FC-GQ-001" in result.stdout
     report = out / REPORT_FILENAME
     for args in (
         ["explain", str(report), "--llm", "fake", "--context", "snippets", "--repo", str(root)],
-        ["explain", str(report), "--llm", "bharatcode", "--context", "snippets",
+        ["explain", str(report), "--llm", "groq", "--context", "snippets",
          "--repo", str(root), "--dry-run"],
         ["report", str(report)],
         ["report", str(report), "--format", "terminal"],

@@ -58,11 +58,11 @@ Exit codes never depend on `--format`. AI suggestions (`explain`) never change a
 `--fail-on` takes `critical`, `high` (the default), `medium`, `low`, `info` or `none`. A finding
 at or above the threshold makes the run exit 1.
 
-- Start with `--fail-on high`: contract violations that make BharatCode requests fail.
+- Start with `--fail-on high`: contract violations that make Groq requests fail.
 - Tighten to `medium` or `low` once the high findings are fixed.
 - `--fail-on none` always exits 0 (report only).
-- Hypotheses (findings labelled `[UNVERIFIED]`, such as FC-BC-007) never trigger `--fail-on`
-  unless you add `--fail-on-hypotheses`.
+- Findings of kind `hypothesis` never trigger `--fail-on` unless you add `--fail-on-hypotheses`.
+  No current rule reports one (the last that did was retired, ADR-040).
 
 FlightCheck's own CI runs `flightcheck scan src --fail-on low` on its source (the dogfood gate).
 
@@ -92,11 +92,12 @@ without review). The egress guard is best effort, not a sandbox. A runtime step 
 flightcheck test "$PATH_TO_SCAN" --allow-exec --format all --fail-on high
 ```
 
-The mock uses a fake API key; no BharatCode key is needed and nothing is sent to BharatCode.
+The mock uses a fake API key; no Groq key is needed and nothing is sent to Groq.
 
 ## `explain` in CI
 
-`flightcheck explain` sends findings to BharatCode only after consent. In CI (no TTY, or
+`flightcheck explain` runs locally unless you pass `--llm groq`, even when `GROQ_API_KEY` is set.
+With `--llm groq` it sends findings to Groq only after consent. In CI (no TTY, or
 `CI=true`) it exits 2 unless you pass `--yes`, after printing exactly what would be sent. Review
 the payload first with `--dry-run`. The default context is metadata only (no source code).
 `--llm fake` produces a clearly labelled offline demo and sends nothing.

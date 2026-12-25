@@ -1,4 +1,6 @@
-"""Mock app, non-streaming: every route, every action, documented 400s, auth, limits, 500s.
+"""Mock app, non-streaming, generic routes: every action, auth, limits, 500s (ADR-040).
+
+Groq's routes and its contract 400s are in test_groq_mock.py.
 
 httpx2's ASGITransport is async-only, so these tests use FastAPI's TestClient (a sync
 httpx2.Client running the ASGI app in-process; no sockets).
@@ -27,7 +29,7 @@ from flightcheck.mock import (
 
 FAKE = "fc-fake-key-0001"
 AUTH = {"Authorization": f"Bearer {FAKE}"}
-BASE = "/api/model/v1"
+BASE = "/v1"
 LIVE_KEY = "bc_live_" + "Pl4ntedS3cretValue"
 SCHEMA = {
     "type": "object",
@@ -56,11 +58,11 @@ def s(action: MockAction, **params: object) -> MockStep:
 
 
 def responses_req(**extra: object) -> dict:
-    return {"model": "qwen-3.8-27b", "input": "What is the weather?", "store": False, **extra}
+    return {"model": "fc-test-model", "input": "What is the weather?", "store": False, **extra}
 
 
 def chat_req(**extra: object) -> dict:
-    return {"model": "qwen-3.8-27b", "messages": [{"role": "user", "content": "hi"}], **extra}
+    return {"model": "fc-test-model", "messages": [{"role": "user", "content": "hi"}], **extra}
 
 
 def assert_error(resp, status: int, code: str, kind: str | None = None) -> dict:  # type: ignore[no-untyped-def]
@@ -83,7 +85,7 @@ def test_models_route(make: Make) -> None:
     resp = client.get(f"{BASE}/models", headers=AUTH)
     assert resp.status_code == 200 and resp.headers["x-request-id"] == "fc_mock_1"
     ids = [Model.model_validate(m).id for m in resp.json()["data"]]
-    assert ids == ["deepseek-v4.1-flash", "qwen-3.8-27b"]
+    assert ids == [payloads.GENERIC_MODEL]
     (ex,) = rec.list()
     assert ex.endpoint is Endpoint.MODELS and ex.method == "GET" and ex.step_id == "models"
     assert ex.request_json is None and ex.response_status == 200
@@ -108,14 +110,16 @@ def test_responses_and_chat_routes(make: Make) -> None:
 
 
 def test_custom_base_path(make: Make) -> None:
-    client, _ = make(base_path="/v1/")
-    assert client.post("/v1/responses", json=responses_req(), headers=AUTH).status_code == 200
+    client, _ = make(base_path="/custom/v1/")
+    assert (
+        client.post("/custom/v1/responses", json=responses_req(), headers=AUTH).status_code == 200
+    )
     assert client.post(f"{BASE}/responses", json=responses_req(), headers=AUTH).status_code == 404
 
 
 def test_unknown_route_and_wrong_method_are_recorded(make: Make) -> None:
     client, rec = make()
-    assert_error(client.post("/v1/responses", json=responses_req(), headers=AUTH), 404, "not_found")
+    assert_error(client.post("/v2/responses", json=responses_req(), headers=AUTH), 404, "not_found")
     assert_error(client.get(f"{BASE}/responses", headers=AUTH), 405, "method_not_allowed")
     assert [(e.endpoint, e.step_id, e.response_status) for e in rec.list()] == [
         (None, "route", 404),
@@ -129,7 +133,7 @@ def test_every_response_carries_its_request_id(make: Make) -> None:
         client.post(f"{BASE}/responses", json=responses_req(), headers=AUTH),  # 503
         client.post(f"{BASE}/responses", json=responses_req()),  # 401
         client.post(f"{BASE}/responses", content=b"{", headers=AUTH),  # 400
-        client.post(f"{BASE}/responses", json=responses_req(store=True), headers=AUTH),  # 400
+        client.post(f"{BASE}/responses", content=b"[]", headers=AUTH),  # 400
         client.post(f"{BASE}/responses", json=responses_req(stream=True), headers=AUTH),  # SSE
         client.get(f"{BASE}/models", headers=AUTH),  # 200
         client.get("/nowhere"),  # 404
@@ -281,7 +285,7 @@ def test_recorder_failure_still_answers(make: Make, monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(rec, "record", broken)
     ok = client.post(f"{BASE}/responses", json=responses_req(), headers=AUTH)
-    err = client.post(f"{BASE}/responses", json=responses_req(store=True), headers=AUTH)
+    err = client.post(f"{BASE}/responses", content=b"{", headers=AUTH)
     assert (ok.status_code, err.status_code) == (200, 400)
     assert ok.headers["x-request-id"] == "fc_mock_1" and err.headers["x-request-id"] == "fc_mock_2"
     assert rec.record_failures == 2 and rec.complete is False and rec.list() == []
@@ -305,91 +309,34 @@ def test_script_then_default(make: Make) -> None:
     assert [e.step_id for e in rec.list()] == ["step_http_error", "step_truncate", "default"]
 
 
-# --- documented 400s (ADR-014) --------------------------------------------------------------
+# --- no contract on generic routes (ADR-040) ------------------------------------------------
 
-VIOLATIONS = [
-    ("store", {"store": True}, "unsupported_parameter"),
-    ("previous_response_id", {"previous_response_id": "resp_123"}, "unsupported_parameter"),
-    ("tools", {"tools": [{"type": "web_search"}]}, "unsupported_tool_type"),
-    ("tools", {"tools": [RESPONSES_TOOL, {"type": "file_search"}]}, "unsupported_tool_type"),
-    ("background", {"background": True}, "unsupported_parameter"),
-    (
-        "input",
-        {"input": [{"role": "user", "content": [{"type": "input_audio", "input_audio": {}}]}]},
-        "unsupported_input_type",
-    ),
-    (
-        "input",
-        {"input": [{"role": "user", "content": [{"type": "input_file", "file_url": "x"}]}]},
-        "unsupported_input_type",
-    ),
-    ("input", {"input": [{"role": "user", "content": [{"file_id": "f1"}]}]}, None),
-    ("input", {"input": [{"role": "user", "content": [{"file_data": "QUJD"}]}]}, None),
-]
-
-
-@pytest.mark.parametrize(("field", "extra", "code"), VIOLATIONS)
-def test_documented_400(make: Make, field: str, extra: dict, code: str | None) -> None:
-    client, rec = make(s(MockAction.OK_TEXT))
-    resp = client.post(f"{BASE}/responses", json=responses_req(**extra), headers=AUTH)
-    assert_error(resp, 400, code or "unsupported_input_type", "invalid_request_error")
-    ex = rec.list()[0]
-    assert ex.step_id == "contract" and ex.response_summary["violations"] == [field]
-    # The scripted step was not consumed by the rejected request.
-    again = client.post(f"{BASE}/responses", json=responses_req(), headers=AUTH)
-    assert rec.list()[1].step_id == "step_ok_text" and again.status_code == 200
-
-
-ALLOWED = [
-    {"store": False},
-    {"previous_response_id": None},
-    {"tools": [RESPONSES_TOOL]},
+UNCHECKED = [
+    {"store": True},
+    {"previous_response_id": "resp_123"},
+    {"tools": [{"type": "web_search"}]},
     {"tools": [CHAT_TOOL]},
-    {"tools": []},
-    {"background": False},
-    {"input": [{"role": "user", "content": [{"type": "input_text", "text": "hi"}]}]},
-    {"input": [{"role": "user", "content": [{"type": "input_image", "image_url": "data:x"}]}]},
+    {"background": True},
+    {"include": ["reasoning.encrypted_content"]},
+    {"input": [{"role": "user", "content": [{"type": "input_file", "file_url": "x"}]}]},
     {"input": [{"type": "function_call_output", "call_id": "call_1", "output": "{}"}]},
-    {"instructions": "be brief", "text": {"format": {"type": "text"}}},
 ]
 
 
-@pytest.mark.parametrize("extra", ALLOWED)
-def test_documented_400_lookalikes_are_accepted(make: Make, extra: dict) -> None:
+@pytest.mark.parametrize("extra", UNCHECKED)
+def test_generic_routes_enforce_no_contract(make: Make, extra: dict) -> None:
+    """Groq answers 400 to some of these; an OpenAI-only app is not judged by Groq's rules."""
     client, rec = make()
     resp = client.post(f"{BASE}/responses", json=responses_req(**extra), headers=AUTH)
     assert resp.status_code == 200
     assert "violations" not in rec.list()[0].response_summary
 
 
-def test_store_omitted_is_accepted(make: Make) -> None:
-    client, _ = make()
-    body = {"model": "qwen-3.8-27b", "input": "hi"}
-    assert client.post(f"{BASE}/responses", json=body, headers=AUTH).status_code == 200
-
-
-def test_all_violations_recorded_first_one_reported(make: Make) -> None:
+def test_generic_chat_enforces_no_contract(make: Make) -> None:
     client, rec = make()
-    body = responses_req(store=True, background=True, tools=[{"type": "web_search"}])
-    err = assert_error(
-        client.post(f"{BASE}/responses", json=body, headers=AUTH), 400, "unsupported_parameter"
-    )
-    assert "store" in err["message"]
-    assert rec.list()[0].response_summary["violations"] == ["store", "tools", "background"]
-
-
-def test_documented_400s_apply_only_to_responses(make: Make) -> None:
-    client, _ = make()
-    body = chat_req(store=True, background=True, tools=[{"type": "web_search"}])
+    body = chat_req(store=True, n=2, logprobs=True, tools=[{"type": "web_search"}])
     assert client.post(f"{BASE}/chat/completions", json=body, headers=AUTH).status_code == 200
-
-
-def test_documented_400_before_streaming(make: Make) -> None:
-    client, _ = make()
-    resp = client.post(
-        f"{BASE}/responses", json=responses_req(store=True, stream=True), headers=AUTH
-    )
-    assert_error(resp, 400, "unsupported_parameter")
+    assert "violations" not in rec.list()[0].response_summary
 
 
 # --- JSON errors (streaming is covered in test_streaming.py) --------------------------------
@@ -535,13 +482,13 @@ def test_planted_live_key_is_absent_everywhere(make: Make) -> None:
         client.post(
             f"{BASE}/chat/completions", json=chat_req(user=LIVE_KEY), headers=secret_headers
         ),
-        client.post(f"{BASE}/responses", json={**body, "store": True}, headers=secret_headers),
+        client.post(f"{BASE}/responses", json={**body, "stream": True}, headers=secret_headers),
         client.post(
             f"{BASE}/responses", content=f"{{oops {LIVE_KEY}".encode(), headers=secret_headers
         ),
         client.post(f"{BASE}/responses", json=body, headers={"X-Api-Key": LIVE_KEY}),
     ]
-    assert [r.status_code for r in responses] == [200, 503, 400, 400, 401]
+    assert [r.status_code for r in responses] == [200, 503, 200, 400, 401]
     for r in responses:
         assert LIVE_KEY not in r.text
         assert all(LIVE_KEY not in v for v in r.headers.values())
@@ -565,24 +512,21 @@ def test_openai_sdk_parses_every_success_payload(make: Make) -> None:
     sdk = openai.OpenAI(
         api_key=FAKE, base_url=f"http://127.0.0.1{BASE}", http_client=client, max_retries=0
     )
-    first = sdk.responses.create(model="qwen-3.8-27b", input="hi", store=False)
+    first = sdk.responses.create(model="fc-test-model", input="hi", store=False)
     assert first.output_text == "FlightCheck mock answer [S9]"
     call = sdk.responses.create(
-        model="qwen-3.8-27b", input="hi", store=False, tools=[RESPONSES_TOOL]
+        model="fc-test-model", input="hi", store=False, tools=[RESPONSES_TOOL]
     ).output[0]
     assert call.type == "function_call" and call.call_id == "call_fc_S9_2"
-    cut = sdk.responses.create(model="qwen-3.8-27b", input="hi", store=False)
+    cut = sdk.responses.create(model="fc-test-model", input="hi", store=False)
     assert cut.status == "incomplete" and cut.output_text == "FlightCheck partial [S9]"
     chat = sdk.chat.completions.create(
-        model="qwen-3.8-27b", messages=[{"role": "user", "content": "hi"}]
+        model="fc-test-model", messages=[{"role": "user", "content": "hi"}]
     )
     assert chat.choices[0].message.content == "FlightCheck mock answer [S9]"
     tool_chat = sdk.chat.completions.create(
-        model="qwen-3.8-27b", messages=[{"role": "user", "content": "hi"}], tools=[CHAT_TOOL]
+        model="fc-test-model", messages=[{"role": "user", "content": "hi"}], tools=[CHAT_TOOL]
     )
     assert (tool_chat.choices[0].message.tool_calls or [])[0].id == "call_fc_S9_5"
-    assert [m.id for m in sdk.models.list()] == ["deepseek-v4.1-flash", "qwen-3.8-27b"]
-    with pytest.raises(openai.BadRequestError) as exc:
-        sdk.responses.create(model="qwen-3.8-27b", input="hi", store=True)
-    assert exc.value.code == "unsupported_parameter"
+    assert [m.id for m in sdk.models.list()] == [payloads.GENERIC_MODEL]
     assert {e.request_headers["authorization"] for e in rec.list()} == {"[FAKE KEY]"}

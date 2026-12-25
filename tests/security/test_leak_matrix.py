@@ -1,15 +1,15 @@
 """Secret-leak matrix (plan §27 Phase 11 item 1, §20.4, §26.2 "planted secrets in outputs: 0").
 
-Distinct fake values are planted in a source literal, in ``BHARATCODE_API_KEY`` and another
-secret-named environment variable, in the app's stdout and stderr, in a recorded request body
-and in AI output (the fake backend, and the BharatCode backend through an injected transport);
-a Groq-format ``gsk_`` key (phase G2) goes into AI output and the app's stdout. Phase G4 plants
-``GROQ_API_KEY`` and ``GROQ_BASE_URL`` in the parent environment: neither may reach a child
-(BharatCode or Groq run; the apps print what they received) or any output, and a Groq app run
-through ``test`` must see only FlightCheck's fake key and the mock root (ADR-038).
-Phase G5 adds the Groq ``explain`` backend (injected transport, authenticated with the planted
-``GROQ_API_KEY``; its answers and an error body carry planted values) and its dry run (ADR-039).
-``scan``, ``test``, ``explain`` (fake, bharatcode, groq, ``--dry-run``) and ``report`` (html and
+Distinct fake values are planted in a source literal (BharatCode's old ``bc_live_`` format, still
+masked: ADR-040), in ``BHARATCODE_API_KEY`` and another secret-named environment variable, in the
+app's stdout and stderr, in a recorded request body and in AI output (the fake backend, and the
+Groq backend through an injected transport, authenticated with the planted ``GROQ_API_KEY``; its
+answers and an error body carry planted values, ADR-039); a Groq-format ``gsk_`` key goes into AI
+output and the app's stdout. ``GROQ_API_KEY`` and ``GROQ_BASE_URL`` are planted in the parent
+environment: neither may reach a child (a generic or a Groq run; the apps print what they
+received) or any output, and a Groq app run through ``test`` must see only FlightCheck's fake key
+and the mock root (ADR-038).
+``scan``, ``test``, ``explain`` (fake, groq, ``--dry-run``) and ``report`` (html and
 terminal) run through the CLI at ``-vv``; every stdout, stderr (logs included) and written
 file is checked for every raw value. ``report`` runs with the planted environment removed, so
 the saved files must already be clean.
@@ -35,8 +35,6 @@ from flightcheck.cli.app import app
 from flightcheck.core.redact import _registered, clear_registered_secrets, register_secret
 from flightcheck.diagnostics.fake_llm import FakeLLM
 from flightcheck.diagnostics.service import DiagnosticService
-from flightcheck.mock.faults import MockAction, MockStep
-from flightcheck.mock.payloads import responses_text
 from flightcheck.reporting.json_report import REPORT_FILENAME, TRAFFIC_FILENAME
 
 # --- planted values (obviously fake; never a complete literal in this file) -----------------
@@ -78,8 +76,8 @@ import sys
 from openai import OpenAI
 
 client = OpenAI(
-    base_url=os.environ["BHARATCODE_BASE_URL"],
-    api_key=os.environ["BHARATCODE_API_KEY"],
+    base_url=os.environ["OPENAI_BASE_URL"],
+    api_key=os.environ["OPENAI_API_KEY"],
     timeout=10,
 )
 LEGACY_KEY = "{SOURCE_KEY}"
@@ -92,7 +90,7 @@ def main() -> int:
     print("stderr carries token=" + "{STDERR_TAIL}", file=sys.stderr)
     secret = "bc_live_" + "{BODY_TAIL}"
     try:
-        answer = client.responses.create(model="qwen-3.8-27b", input="key " + secret, store=False)
+        answer = client.responses.create(model="fc-test-model", input="key " + secret, store=False)
         print(answer.output_text)
     except Exception as exc:
         print("request failed:", type(exc).__name__, file=sys.stderr)
@@ -100,7 +98,7 @@ def main() -> int:
 
 
 def stateful() -> None:
-    client.responses.create(model="qwen-3.8-27b", input="{OTHER_ENV}", store=True)
+    client.responses.create(model="fc-test-model", input="{OTHER_ENV}", store=True)
 
 
 if __name__ == "__main__":
@@ -152,15 +150,6 @@ def _poisoned_batch(input_text: str) -> str:
         item["caveats"] = [f"password: {AI_PASSWORD}"]
         explanations.append(item)
     return json.dumps({"explanations": explanations})
-
-
-def _bharatcode_handler(request: httpx2.Request) -> httpx2.Response:
-    body = json.loads(request.content)
-    step = MockStep(
-        id="leak", action=MockAction.OK_TEXT, params={"text": _poisoned_batch(body["input"])}
-    )
-    status, headers, payload = responses_text(body, step, 1)
-    return httpx2.Response(status, headers=headers, json=payload)
 
 
 GROQ_REQUESTS: list[httpx2.Request] = []
@@ -237,26 +226,18 @@ def planted_env() -> Iterator[pytest.MonkeyPatch]:
 def _explain_and_report(
     outputs: dict[str, str], mp: pytest.MonkeyPatch, prefix: str, report: Path, repo: Path
 ) -> None:
-    """explain (fake, bharatcode via transport, dry run), then report (html, terminal) with
+    """explain (fake, groq via transport, dry run), then report (html, terminal) with
     the planted environment removed."""
     out = report.parent
     with mp.context() as inner:
-        inner.setattr(FakeLLM, "respond", lambda self, request: _poisoned_batch(str(request.input)))
+        inner.setattr(
+            FakeLLM,
+            "respond",
+            lambda self, request: _poisoned_batch(request.messages[1]["content"]),
+        )
         _invoke(outputs, f"{prefix}explain fake", ["explain", str(report), "--llm", "fake",
                 "--context", "snippets", "--repo", str(repo), "--format", "all",
                 "--output", str(out / "fake.explained.json")], (0,))  # fmt: skip
-    transport = httpx2.MockTransport(_bharatcode_handler)
-    with mp.context() as inner:
-        inner.setattr(
-            orchestrator,
-            "explain_service",
-            lambda config, **kw: DiagnosticService(
-                config, catalogue=orchestrator.check_catalogue(), transport=transport
-            ),
-        )
-        _invoke(outputs, f"{prefix}explain bharatcode", ["explain", str(report), "--llm",
-                "bharatcode", "--yes", "--context", "snippets", "--repo", str(repo),
-                "--format", "all", "--output", str(out / "bc.explained.json")], (0,))  # fmt: skip
     for name, handler in (("groq", _groq_handler), ("groq-error", _groq_error_handler)):
         groq_transport = httpx2.MockTransport(handler)
         with mp.context() as inner:
@@ -270,10 +251,9 @@ def _explain_and_report(
             _invoke(outputs, f"{prefix}explain {name}", ["explain", str(report), "--llm",
                     "groq", "--yes", "--context", "snippets", "--repo", str(repo), "--format",
                     "all", "--output", str(out / f"{name}.explained.json")], (0,))  # fmt: skip
-    for name, llm in (("dry-run", "bharatcode"), ("groq dry-run", "groq")):
-        _invoke(outputs, f"{prefix}explain {name}", ["explain", str(report), "--llm", llm,
-                "--context", "snippets", "--repo", str(repo), "--dry-run"], (0,))  # fmt: skip
-    for name in ("fake", "bc", "groq", "groq-error"):
+    _invoke(outputs, f"{prefix}explain dry-run", ["explain", str(report), "--llm", "groq",
+            "--context", "snippets", "--repo", str(repo), "--dry-run"], (0,))  # fmt: skip
+    for name in ("fake", "groq", "groq-error"):
         _read(outputs, f"{prefix}{name} explained JSON", out / f"{name}.explained.json")
         _read(outputs, f"{prefix}{name} explained HTML", out / f"{name}.explained.html")
     with mp.context() as inner:
@@ -282,10 +262,10 @@ def _explain_and_report(
         inner.delenv("GROQ_API_KEY")
         inner.delenv("GROQ_BASE_URL")
         clear_registered_secrets()
-        _invoke(outputs, f"{prefix}report html", ["report", str(out / "bc.explained.json"),
+        _invoke(outputs, f"{prefix}report html", ["report", str(out / "groq.explained.json"),
                 "--output", str(out / "report.html")], (0,))  # fmt: skip
         _read(outputs, f"{prefix}report HTML file", out / "report.html")
-        _invoke(outputs, f"{prefix}report terminal", ["report", str(out / "bc.explained.json"),
+        _invoke(outputs, f"{prefix}report terminal", ["report", str(out / "groq.explained.json"),
                 "--format", "terminal"], (0,))  # fmt: skip
 
 
@@ -339,13 +319,13 @@ GROQ_RUNTIME_NAMES = [
 
 STATIC_NAMES = [
     "scan stdout", "scan stderr", "scan JSON", "scan HTML",
-    "explain fake stdout", "explain fake stderr", "explain bharatcode stdout",
-    "explain bharatcode stderr", "explain dry-run stdout", "explain dry-run stderr",
+    "explain fake stdout", "explain fake stderr",
+    "explain dry-run stdout", "explain dry-run stderr",
     "explain groq stdout", "explain groq stderr", "explain groq-error stdout",
-    "explain groq-error stderr", "explain groq dry-run stdout", "explain groq dry-run stderr",
+    "explain groq-error stderr",
     "groq explained JSON", "groq explained HTML", "groq-error explained JSON",
     "groq-error explained HTML",
-    "fake explained JSON", "fake explained HTML", "bc explained JSON", "bc explained HTML",
+    "fake explained JSON", "fake explained HTML",
     "report html stdout", "report html stderr", "report HTML file",
     "report terminal stdout", "report terminal stderr",
 ]  # fmt: skip
@@ -405,10 +385,10 @@ def test_groq_child_gets_only_the_fake_key_and_the_mock_root(
 def test_the_matrix_is_not_vacuous(static_outputs: dict[str, str]) -> None:
     """Each planted value really reached the outputs (redacted), and logging was on."""
     scan = json.loads(static_outputs["scan JSON"])
-    assert {"FC-SEC-001", "FC-BC-001"} <= {f["rule_id"] for f in scan["findings"]}
+    assert {"FC-SEC-001", "FC-GEN-004"} <= {f["rule_id"] for f in scan["findings"]}
     assert "bc_live_…[REDACTED]" in static_outputs["scan JSON"]  # the source literal
-    assert "[REDACTED:LEAK_SERVICE_TOKEN]" in static_outputs["scan JSON"]  # FC-BC-001 excerpt
-    for name in ("fake", "bc", "groq"):
+    assert "[REDACTED:LEAK_SERVICE_TOKEN]" in static_outputs["scan JSON"]  # FC-GEN-004 excerpt
+    for name in ("fake", "groq"):
         explained = json.loads(static_outputs[f"{name} explained JSON"])
         texts = [s["explanation"] for s in explained["ai_suggestions"] if s["explanation"]]
         assert texts, f"{name}: the poisoned explanations were not accepted"
@@ -417,7 +397,6 @@ def test_the_matrix_is_not_vacuous(static_outputs: dict[str, str]) -> None:
         assert "password=[REDACTED]" in texts[0]["root_cause"]
         assert "gsk_…[REDACTED]" in texts[0]["impact"]
     assert "FC-SEC-001" in static_outputs["explain dry-run stdout"]  # the payload was printed
-    assert "FC-SEC-001" in static_outputs["explain groq dry-run stdout"]
     # Groq really was called with the planted key, and only at its own host (ADR-039).
     assert GROQ_REQUESTS and {r.url.host for r in GROQ_REQUESTS} == {"api.groq.com"}
     assert {r.headers["authorization"] for r in GROQ_REQUESTS} == {f"Bearer {GROQ_ENV_KEY}"}
@@ -437,7 +416,7 @@ def test_the_runtime_matrix_is_not_vacuous(runtime_outputs: dict[str, str]) -> N
     assert s01["app_run"]["exit_code"] == 0
     assert "sk-…[REDACTED]" in s01["app_run"]["stdout_excerpt"]
     assert "gsk_…[REDACTED]" in s01["app_run"]["stdout_excerpt"]
-    # The planted GROQ_API_KEY / GROQ_BASE_URL never reached this (BharatCode) child.
+    # The planted GROQ_API_KEY / GROQ_BASE_URL never reached this (generic run) child.
     assert "groq variables inherited: False False" in s01["app_run"]["stdout_excerpt"]
     assert "token=[REDACTED]" in s01["app_run"]["stderr_excerpt"]
     traffic = json.loads(runtime_outputs["traffic file"])

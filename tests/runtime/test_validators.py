@@ -1,4 +1,8 @@
-"""Validators: pure checks over hand-built RecordedExchange lists (no processes, no sockets)."""
+"""Validators: pure checks over hand-built RecordedExchange lists (no processes, no sockets).
+
+``CONFIG`` is a generic (non-Groq) run: neutral checks and wording (ADR-040). Groq's contract
+checks and wording are in test_groq_runtime.py; a few tests here use ``GROQ_CONFIG``.
+"""
 
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ from flightcheck.runtime.scenarios import (
 
 PASSED, FAILED, SKIPPED = CheckStatus.PASSED, CheckStatus.FAILED, CheckStatus.SKIPPED
 NEEDS_REVIEW, UNSUPPORTED = CheckStatus.NEEDS_REVIEW, CheckStatus.UNSUPPORTED
+MODEL = "fc-test-model"
 CALL_ID = "call_fc_S04_1"
 TOOLS = [{"type": "function", "name": "get_weather", "parameters": {"type": "object"}}]
 
@@ -46,12 +51,12 @@ def ex(
     **summary: Any,
 ) -> RecordedExchange:
     if body is None:
-        body = {"model": "qwen-3.8-27b", "input": "hi", "store": False}
+        body = {"model": "fc-test-model", "input": "hi", "store": False}
     path = {
-        Endpoint.RESPONSES: "/api/model/v1/responses",
-        Endpoint.CHAT_COMPLETIONS: "/api/model/v1/chat/completions",
-        Endpoint.MODELS: "/api/model/v1/models",
-        None: "/api/model/v1/nope",
+        Endpoint.RESPONSES: "/v1/responses",
+        Endpoint.CHAT_COMPLETIONS: "/v1/chat/completions",
+        Endpoint.MODELS: "/v1/models",
+        None: "/v1/nope",
     }[endpoint]
     if auth is not None:
         summary.setdefault("auth", auth)
@@ -83,6 +88,7 @@ def app(exit_code: int | None = 0, *, timed_out: bool = False, stderr: str = "")
 
 
 CONFIG = v.CheckConfig(test=TestConfig(command=["python", "main.py"], max_requests=5))
+GROQ_CONFIG = v.CheckConfig(test=CONFIG.test, provider="groq")
 
 
 def run(check_id: str, exchanges: list[RecordedExchange], scenario=S01, **kw: Any) -> CheckResult:
@@ -96,18 +102,18 @@ def run(check_id: str, exchanges: list[RecordedExchange], scenario=S01, **kw: An
 
 
 def body(**fields: Any) -> dict[str, Any]:
-    return {"model": "qwen-3.8-27b", "input": "hi", "store": False, **fields}
+    return {"model": "fc-test-model", "input": "hi", "store": False, **fields}
 
 
 # --- registry ------------------------------------------------------------------------------
 
 
 def test_every_scenario_check_has_a_validator_and_metadata() -> None:
-    # Over both run providers (ADR-038): FC-RT-009/015 run only on Groq runs.
+    # Over both run providers: the contract checks run only on Groq runs (ADR-040).
     ids = {
         cid
         for s in SCENARIOS.values()
-        for provider in ("bharatcode", "groq")
+        for provider in ("openai_compatible", "groq")
         for cid in s.check_ids_for(provider)
     }
     assert ids == set(v.VALIDATORS) == set(v.CHECKS)
@@ -116,11 +122,7 @@ def test_every_scenario_check_has_a_validator_and_metadata() -> None:
 @pytest.mark.parametrize(
     ("check_id", "severity"),
     [
-        ("FC-RT-001", Severity.HIGH),
         ("FC-RT-002", Severity.HIGH),
-        ("FC-RT-003", Severity.HIGH),
-        ("FC-RT-004", Severity.HIGH),
-        ("FC-RT-005", Severity.HIGH),
         ("FC-RT-006", Severity.MEDIUM),
         ("FC-RT-007", Severity.MEDIUM),
         ("FC-RT-012", Severity.HIGH),
@@ -144,92 +146,57 @@ def test_zero_traffic_skips_every_traffic_check(check_id: str) -> None:
     scenario = next(
         s
         for s in SCENARIOS.values()
-        if check_id in s.check_ids_for("bharatcode") + s.check_ids_for("groq")
+        if check_id in s.check_ids_for("openai_compatible") + s.check_ids_for("groq")
     )
     result = run(check_id, [], scenario)
     assert result.status is SKIPPED
     assert result.reason == v.NO_TRAFFIC_REASON
 
 
+def _incomplete(missing: int) -> v.CheckConfig:
+    return v.CheckConfig(
+        test=CONFIG.test, provider="groq", recording_complete=False, missing_records=missing
+    )
+
+
 def test_zero_traffic_but_incomplete_recording_is_needs_review() -> None:
-    config = v.CheckConfig(test=CONFIG.test, recording_complete=False, missing_records=2)
-    result = run("FC-RT-001", [], config=config)
+    result = run("FC-RT-002", [], config=_incomplete(2))
     assert result.status is NEEDS_REVIEW and "2 request(s) not recorded" in result.message
 
 
 def test_incomplete_recording_turns_a_pass_into_needs_review_but_keeps_failures() -> None:
-    config = v.CheckConfig(test=CONFIG.test, recording_complete=False, missing_records=1)
-    assert run("FC-RT-001", [ex(1)], config=config).status is NEEDS_REVIEW
-    assert run("FC-RT-001", [ex(1, body(store=True))], config=config).status is FAILED
+    config = _incomplete(1)
+    assert run("FC-RT-002", [ex(1)], config=config).status is NEEDS_REVIEW
+    bad = ex(1, body(previous_response_id="resp_1"))
+    assert run("FC-RT-002", [bad], config=config).status is FAILED
 
 
-# --- FC-RT-001…007 ------------------------------------------------------------------------
+# --- contract checks: which exchanges count ------------------------------------------------
 
 
-def test_rt001_store_false_true_missing_and_odd_values() -> None:
-    assert run("FC-RT-001", [ex(1), ex(2)]).status is PASSED
-    failed = run("FC-RT-001", [ex(1), ex(2, body(store=True))])
-    assert failed.status is FAILED and "seq 2" in failed.message
-    assert [e.exchange_seq for e in failed.evidence] == [2]
-    missing = {"model": "qwen-3.8-27b", "input": "hi"}
-    review = run("FC-RT-001", [ex(1, missing)])
-    assert review.status is NEEDS_REVIEW and "[UNVERIFIED]" in review.message
-    assert run("FC-RT-001", [ex(1, body(store=None))]).status is NEEDS_REVIEW
-    assert run("FC-RT-001", [ex(1, body(store="false"))]).status is FAILED
-    assert run("FC-RT-001", [ex(1, body(store=0))]).status is FAILED
-
-
-def test_contract_checks_apply_to_responses_only() -> None:
-    chat = ex(1, {"model": "qwen-3.8-27b", "messages": []}, endpoint=Endpoint.CHAT_COMPLETIONS)
-    for cid in ("FC-RT-001", "FC-RT-002", "FC-RT-003", "FC-RT-004", "FC-RT-005"):
-        result = run(cid, [chat])
+def test_state_checks_apply_to_responses_only() -> None:
+    chat = ex(1, {"model": MODEL, "messages": []}, endpoint=Endpoint.CHAT_COMPLETIONS)
+    for cid in ("FC-RT-002", "FC-RT-009"):
+        result = run(cid, [chat], config=GROQ_CONFIG)
         assert result.status is SKIPPED and "/responses" in (result.reason or "")
 
 
-@pytest.mark.parametrize(
-    ("check_id", "bad", "good"),
-    [
-        ("FC-RT-002", {"previous_response_id": "resp_1"}, {"previous_response_id": None}),
-        ("FC-RT-003", {"tools": [{"type": "web_search"}]}, {"tools": TOOLS}),
-        ("FC-RT-004", {"background": True}, {"background": False}),
-        (
-            "FC-RT-005",
-            {"input": [{"role": "user", "content": [{"type": "input_file", "file_id": "f"}]}]},
-            {"input": [{"role": "user", "content": [{"type": "input_text", "text": "x"}]}]},
-        ),
-    ],
-)
-def test_documented_400_checks(check_id: str, bad: dict, good: dict) -> None:
-    failed = run(check_id, [ex(1, body(**good)), ex(2, body(**bad))])
+def test_only_the_offending_exchange_is_evidence() -> None:
+    good, bad = ex(1, body(previous_response_id=None)), ex(2, body(previous_response_id="resp_1"))
+    failed = run("FC-RT-002", [good, bad], config=GROQ_CONFIG)
     assert failed.status is FAILED and [e.exchange_seq for e in failed.evidence] == [2]
-    assert "HTTP 400" in failed.message
-    assert run(check_id, [ex(1, body(**good))]).status is PASSED
+    assert run("FC-RT-002", [good], config=GROQ_CONFIG).status is PASSED
 
 
-def test_rt006_budget_cap_on_both_endpoints() -> None:
-    assert run("FC-RT-006", [ex(1, body(max_output_tokens=32_000))]).status is PASSED
-    assert run("FC-RT-006", [ex(1)]).status is PASSED  # unset: provider default
-    assert run("FC-RT-006", [ex(1, body(max_output_tokens=32_001))]).status is FAILED
-    chat = {"model": "qwen-3.8-27b", "messages": [], "max_tokens": 64_000}
-    result = run("FC-RT-006", [ex(1, chat, endpoint=Endpoint.CHAT_COMPLETIONS)])
-    assert result.status is FAILED and "max_tokens=64000" in (result.observed or "")
-    assert run("FC-RT-006", [ex(1, body(max_output_tokens="lots"))]).status is NEEDS_REVIEW
-    assert run("FC-RT-006", [ex(1, body(max_output_tokens=True))]).status is NEEDS_REVIEW
-
-
-def test_rt007_model_catalogue() -> None:
-    assert run("FC-RT-007", [ex(1)]).status is PASSED
-    assert run("FC-RT-007", [ex(1, body(model="gpt-4o-mini"))]).status is FAILED
-    no_model = {"input": "hi", "store": False}
-    assert run("FC-RT-007", [ex(1, no_model)]).status is FAILED
-    pro = run("FC-RT-007", [ex(1, body(model="deepseek-v4.1-flash"))])
-    assert pro.status is NEEDS_REVIEW and pro.severity is Severity.INFO and "Pro" in pro.message
+def test_rt006_rejects_a_boolean_budget_as_unclear() -> None:
+    odd = {"model": "openai/gpt-oss-20b", "input": "hi", "max_output_tokens": True}
+    assert run("FC-RT-006", [ex(1, odd)], config=GROQ_CONFIG).status is NEEDS_REVIEW
 
 
 def test_model_listing_alone_is_not_model_traffic() -> None:
     models = ex(1, None, endpoint=Endpoint.MODELS, step="models")
     models = models.model_copy(update={"request_json": None})
-    assert run("FC-RT-007", [models]).status is SKIPPED
+    assert run("FC-RT-007", [models], config=GROQ_CONFIG).status is SKIPPED
     assert run("FC-RT-050", [models]).status is PASSED
 
 
@@ -338,11 +305,11 @@ def test_rt014_tools_not_resent_is_needs_review() -> None:
 
 
 def chat(seq: int, messages: list, *, step: str, **summary: Any) -> RecordedExchange:
-    payload = {"model": "qwen-3.8-27b", "messages": messages, "tools": TOOLS}
+    payload = {"model": "fc-test-model", "messages": messages, "tools": TOOLS}
     return ex(seq, payload, endpoint=Endpoint.CHAT_COMPLETIONS, step=step, **summary)
 
 
-def test_chat_round_trip_pairs_tool_call_id_and_is_labelled_unverified() -> None:
+def test_chat_round_trip_pairs_tool_call_id() -> None:
     user = {"role": "user", "content": "weather?"}
     call = {"id": CALL_ID, "type": "function", "function": {"name": "get_weather"}}
     assistant = {"role": "assistant", "content": None, "tool_calls": [call]}
@@ -351,10 +318,10 @@ def test_chat_round_trip_pairs_tool_call_id_and_is_labelled_unverified() -> None
     good = [first, chat(2, [user, assistant, tool], step="answer")]
     assert run("FC-RT-012", good, S04).status is PASSED
     passed = run("FC-RT-014", good, S04)
-    assert passed.status is PASSED and "[UNVERIFIED]" in passed.message
+    assert passed.status is PASSED
     no_assistant = [first, chat(2, [user, tool], step="answer")]
     failed = run("FC-RT-014", no_assistant, S04)
-    assert failed.status is FAILED and "[UNVERIFIED]" in failed.message
+    assert failed.status is FAILED
     assert v.to_finding(failed).confidence is Confidence.MEDIUM
     parts = {**tool, "content": [{"type": "text", "text": "31"}]}
     listed = run("FC-RT-013", [first, chat(2, [user, assistant, parts], step="answer")], S04)
@@ -427,7 +394,7 @@ def test_rt041_sdk_backoff_is_needs_review_whatever_the_gap(gaps: tuple[int, int
     traffic = [busy(1, 0, 0), busy(2, gaps[0], 1), busy(3, gaps[0] + gaps[1], 2, step="recover")]
     result = run("FC-RT-041", traffic, S02)
     assert result.status is NEEDS_REVIEW
-    assert "375–500 ms" in result.message and "few seconds" in result.message
+    assert "375–500 ms" in result.message and "longer backoff" in result.message
 
 
 # --- FC-RT-050/060 ------------------------------------------------------------------------
@@ -439,7 +406,7 @@ def test_rt050_uses_the_auth_flag_only() -> None:
     assert other.status is FAILED and other.severity is Severity.CRITICAL
     assert "not stored" in other.message and "Bearer" not in other.model_dump_json()
     missing = run("FC-RT-050", [ex(1, auth="missing", status=401, step="auth")])
-    assert missing.status is NEEDS_REVIEW and "BHARATCODE_API_KEY" in missing.message
+    assert missing.status is NEEDS_REVIEW and "OPENAI_API_KEY" in missing.message
     assert run("FC-RT-050", [ex(1, auth="unchecked")]).status is SKIPPED
     assert run("FC-RT-050", [ex(1, auth=None, step="request_limit")]).status is SKIPPED
 
@@ -477,29 +444,30 @@ def test_passed_always_carries_evidence_across_validators() -> None:
 
 
 def test_report_once_reports_contract_checks_once_and_keeps_new_offenders() -> None:
-    s01 = [ex(1, body(store=True))]
-    s04 = [ex(1, body(store=True)), ex(2, body(store=True, input="other"))]
+    model = "openai/gpt-oss-20b"
+    s01 = [ex(1, body(model=model, store=True))]
+    s04 = [ex(1, body(model=model, store=True)), ex(2, body(model=model, store=True, input="b"))]
     runs = [
-        (s01, v.evaluate(S01, s01, app(1), CONFIG)),
-        (s01, v.evaluate(S02, s01, app(1), CONFIG)),
-        (s04, v.evaluate(S04, s04, app(1), CONFIG)),
+        (s01, v.evaluate(S01, s01, app(1), GROQ_CONFIG)),
+        (s01, v.evaluate(S02, s01, app(1), GROQ_CONFIG)),
+        (s04, v.evaluate(S04, s04, app(1), GROQ_CONFIG)),
     ]
     kept = v.report_once(runs)
     ids = [[c.check_id for c in checks] for checks in kept]
-    assert ids[0] == list(S01.all_check_ids)  # first scenario: everything
+    assert ids[0] == list(S01.check_ids_for("groq"))  # first scenario: everything
     assert ids[1] == ["FC-RT-040", "FC-RT-041"]  # same request again: nothing repeated
-    assert "FC-RT-001" in ids[2]  # a new offending request body
+    assert "FC-RT-009" in ids[2]  # a new offending request body
     assert "FC-RT-002" not in ids[2]  # passed already reported in S01
 
 
 def test_report_once_keeps_a_later_observation_after_an_early_skip() -> None:
     runs = [
-        ([], v.evaluate(S01, [], app(), CONFIG)),
-        ([ex(1)], v.evaluate(S02, [ex(1)], app(), CONFIG)),
+        ([], v.evaluate(S01, [], app(), GROQ_CONFIG)),
+        ([ex(1)], v.evaluate(S02, [ex(1)], app(), GROQ_CONFIG)),
     ]
     first, second = v.report_once(runs)
-    assert next(c for c in first if c.check_id == "FC-RT-001").status is SKIPPED
-    assert next(c for c in second if c.check_id == "FC-RT-001").status is PASSED
+    assert next(c for c in first if c.check_id == "FC-RT-002").status is SKIPPED
+    assert next(c for c in second if c.check_id == "FC-RT-002").status is PASSED
 
 
 def test_report_once_keeps_request_limit_breaches_per_scenario() -> None:

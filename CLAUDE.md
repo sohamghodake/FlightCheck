@@ -2,13 +2,13 @@
 
 FlightCheck is a local-first Python CLI (a portfolio project) that finds Groq API integration
 mistakes in Python AI apps via static analysis, a traffic-recording contract mock, failure
-scenarios, and opt-in Groq-powered explanations. Groq replaces BharatCode (ADR-035): the
-BharatCode path keeps working until phase G6 removes it.
+scenarios, and opt-in Groq-powered explanations. Groq is the only provider
+contract: BharatCode support was removed in phase G6 (ADR-035, ADR-040).
 
 ## Where the plan lives
 
 Phase prompts for the Groq phases G1–G6 come from the developer in chat; the contract and
-migration map are in docs/GROQ_CONTRACT.md (§4 says which phase does what).
+the finished migration map are in docs/GROQ_CONTRACT.md (§4).
 
 The original implementation plan is at `docs/FLIGHTCHECK_IMPLEMENTATION_PHASE_PLAN.md`. It is
 **local-only**: it is git-ignored on purpose and is not in the public repository (see ADR-000 in
@@ -28,8 +28,7 @@ their backup.
 ## Non-negotiable rules
 
 - Never invent Groq endpoints, models, parameters, events or error formats. Use
-  docs/GROQ_CONTRACT.md. Keep [UNVERIFIED] labels until G5 verifies them live.
-  (docs/BHARATCODE_CONTRACT.md stays the reference for the BharatCode path until G6.)
+  docs/GROQ_CONTRACT.md. Keep [UNVERIFIED] labels until a live check settles them.
 - Never execute repository code outside runtime/harness.py, and only behind --allow-exec.
 - Never send anything to an external API without the consent flow in diagnostics/service.py.
 - Never print, log, or write secrets; all output goes through core/redact.py.

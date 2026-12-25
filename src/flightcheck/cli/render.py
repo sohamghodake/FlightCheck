@@ -9,16 +9,20 @@ import sys
 import traceback
 from collections.abc import Sequence
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 from urllib.parse import urlsplit
 
+import typer
 from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from flightcheck.core.config import REMOVED_PROVIDER, REMOVED_PROVIDER_MESSAGE
 from flightcheck.core.errors import FlightCheckError
 from flightcheck.core.models import FindingKind, Report, Severity
 from flightcheck.core.redact import redact
+
+_Choice = TypeVar("_Choice", bound=StrEnum)
 
 
 class OutputFormat(StrEnum):
@@ -38,7 +42,6 @@ class ReportFormat(StrEnum):
 
 class ProviderChoice(StrEnum):
     AUTO = "auto"
-    BHARATCODE = "bharatcode"
     GROQ = "groq"
     OPENAI_COMPATIBLE = "openai_compatible"
 
@@ -46,8 +49,31 @@ class ProviderChoice(StrEnum):
 class LLMChoice(StrEnum):
     NONE = "none"
     FAKE = "fake"
-    BHARATCODE = "bharatcode"
     GROQ = "groq"  # G5 (ADR-039)
+
+
+def _parse_choice(choices: type[_Choice], value: str, instead: str) -> _Choice:
+    """``value`` as a member of ``choices``, else a usage error (exit 2). ``bharatcode`` gets
+    its own message: the option existed until phase G6 (ADR-040)."""
+    if value == REMOVED_PROVIDER:
+        raise typer.BadParameter(f"{REMOVED_PROVIDER_MESSAGE}; {instead}.")
+    try:
+        return choices(value)
+    except ValueError:
+        names = ", ".join(repr(str(choice)) for choice in choices)
+        raise typer.BadParameter(f"{value!r} is not one of {names}.") from None
+
+
+def parse_provider(value: str) -> ProviderChoice:
+    return _parse_choice(
+        ProviderChoice, value, "use 'groq', or 'openai_compatible' for another provider"
+    )
+
+
+def parse_llm(value: str) -> LLMChoice:
+    return _parse_choice(
+        LLMChoice, value, "use 'groq', or 'none' for the offline remediation texts"
+    )
 
 
 class ContextChoice(StrEnum):
@@ -167,10 +193,10 @@ class ConsentView(Protocol):
     calls: int
     files: list[str]
     notes: list[str]
-    provider: str  # "BharatCode" or "Groq"
+    provider: str  # "Groq"
 
 
-_PROVIDER_LABELS = {"bharatcode": "BharatCode", "groq": "Groq"}
+_PROVIDER_LABELS = {"groq": "Groq"}
 
 
 def is_interactive(environ: dict[str, str] | None = None) -> bool:
@@ -220,16 +246,11 @@ def render_consent_panel(console: Console, info: ConsentView) -> None:
     )
 
 
-def render_dry_run(
-    console: Console,
-    payloads: list[dict[str, Any]],
-    destination: str,
-    target: str = "bharatcode",
-) -> None:
-    """``--dry-run``: the exact request bodies that ``--llm <target>`` would send, redacted,
+def render_dry_run(console: Console, payloads: list[dict[str, Any]], destination: str) -> None:
+    """``--dry-run``: the exact request bodies that ``--llm groq`` would send, redacted,
     and a "nothing sent" line."""
     console.print(
-        Text(f"Dry run: the {len(payloads)} request(s) that --llm {target} would send."),
+        Text(f"Dry run: the {len(payloads)} request(s) that --llm groq would send."),
         soft_wrap=True,
     )
     for number, payload in enumerate(payloads, 1):
@@ -272,6 +293,8 @@ __all__ = [
     "exceeds_fail_on",
     "is_interactive",
     "make_console",
+    "parse_llm",
+    "parse_provider",
     "render_consent_panel",
     "render_destination",
     "render_dry_run",

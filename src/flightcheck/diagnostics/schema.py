@@ -1,12 +1,11 @@
-"""Output schema for AI explanations (plan §19.6) and its JSON Schema for ``text.format``.
+"""Output schema for AI explanations (plan §19.6) and its strict JSON Schema.
 
 ``AIPatch`` and ``AIExplanation`` live in ``core.models`` (core may not import diagnostics and
 ``Report.ai_suggestions`` needs them); they are re-exported here (ADR-031). The batch wrapper
 is only ever parsed by the diagnostic service, so it lives here.
 
-The ``text.format`` sub-schema (``type: "json_schema"``, ``name``, ``schema``, ``strict``) is
-**[UNVERIFIED]** for BharatCode (contract §15.1, probe P-07): the service retries once without
-it on a 400 and relies on prompt instructions plus strict Pydantic validation.
+On a 400 the service retries once without the schema and relies on prompt instructions plus strict
+Pydantic validation.
 """
 
 from __future__ import annotations
@@ -28,7 +27,6 @@ __all__ = [
     "AISuggestion",
     "explanation_json_schema",
     "response_format",
-    "text_format",
 ]
 
 
@@ -63,16 +61,6 @@ def explanation_json_schema() -> dict[str, Any]:
     """The JSON Schema of :class:`AIExplanationBatch`, self-contained (no ``$ref``)."""
     raw = AIExplanationBatch.model_json_schema()
     return _inline(raw, raw.get("$defs", {}))
-
-
-def text_format() -> dict[str, Any]:
-    """The ``text.format`` object sent on ``/responses`` (sub-schema [UNVERIFIED], P-07)."""
-    return {
-        "type": "json_schema",
-        "name": SCHEMA_NAME,
-        "schema": explanation_json_schema(),
-        "strict": True,
-    }
 
 
 def response_format(*, patch: bool = True) -> dict[str, Any]:

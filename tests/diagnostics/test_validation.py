@@ -37,9 +37,10 @@ def app(tmp_path: Path) -> Path:
 
 
 def _run(root: Path, answer: str, *, context: str = "metadata", rep=None):
-    rep = rep or report([finding("FC-BC-001", line=10)])
-    bridge = mock_transport(steps(ok_text(answer)))
-    svc = service(config(root, llm="bharatcode", context=context), bridge.transport)
+    rep = rep or report([finding("FC-GQ-001", line=10)])
+    # The same answer twice: an invalid one is asked for again once (ADR-039).
+    bridge = mock_transport(steps(*[ok_text(answer)] * 2))
+    svc = service(config(root, llm="groq", context=context), bridge.transport)
     out = svc.explain(rep, ExplainOptions(repo=root, consent=lambda _i: True))
     return rep, out
 
@@ -49,42 +50,42 @@ def _fid(rep) -> str:
 
 
 def test_unknown_finding_ids_are_rejected(app):
-    rep = report([finding("FC-BC-001", line=10)])
-    _, out = _run(app, batch_json(explanation("FC-BC-001", [_fid(rep), "f-0000000000"])), rep=rep)
+    rep = report([finding("FC-GQ-001", line=10)])
+    _, out = _run(app, batch_json(explanation("FC-GQ-001", [_fid(rep), "f-0000000000"])), rep=rep)
     (s,) = out.ai_suggestions
     assert s.explanation is None and s.fallback_reason == "rejected"
     assert "f-0000000000" in (s.rejected_reason or "")
 
 
 def test_empty_finding_ids_are_rejected(app):
-    _, out = _run(app, batch_json(explanation("FC-BC-001", [])))
+    _, out = _run(app, batch_json(explanation("FC-GQ-001", [])))
     assert out.ai_suggestions[0].rejected_reason == "no finding_ids"
 
 
 def test_explanation_for_a_rule_that_was_not_sent_is_dropped(app):
-    rep = report([finding("FC-BC-001", line=10)])
-    answer = batch_json(explanation("FC-BC-999", [_fid(rep)]))
+    rep = report([finding("FC-GQ-001", line=10)])
+    answer = batch_json(explanation("FC-GQ-999", [_fid(rep)]))
     _, out = _run(app, answer, rep=rep)
     (s,) = out.ai_suggestions
-    assert s.rule_id == "FC-BC-001" and s.explanation is None
+    assert s.rule_id == "FC-GQ-001" and s.explanation is None
     assert s.fallback_reason == "missing_explanation"
 
 
 def test_a_finding_id_from_another_group_is_rejected(app):
-    rep = report([finding("FC-BC-001", line=10), finding("FC-GEN-004", line=12)])
+    rep = report([finding("FC-GQ-001", line=10), finding("FC-GEN-004", line=12)])
     other = rep.findings[1].id
-    answer = batch_json(explanation("FC-BC-001", [other]), explanation("FC-GEN-004", [other]))
+    answer = batch_json(explanation("FC-GQ-001", [other]), explanation("FC-GEN-004", [other]))
     _, out = _run(app, answer, rep=rep)
     by_rule = {s.rule_id: s for s in out.ai_suggestions}
-    assert by_rule["FC-BC-001"].fallback_reason == "rejected"
+    assert by_rule["FC-GQ-001"].fallback_reason == "rejected"
     assert by_rule["FC-GEN-004"].explanation is not None
 
 
 def test_first_answer_per_rule_wins(app):
-    rep = report([finding("FC-BC-001", line=10)])
+    rep = report([finding("FC-GQ-001", line=10)])
     answer = batch_json(
-        explanation("FC-BC-001", [_fid(rep)], summary="first"),
-        explanation("FC-BC-001", [_fid(rep)], summary="second"),
+        explanation("FC-GQ-001", [_fid(rep)], summary="first"),
+        explanation("FC-GQ-001", [_fid(rep)], summary="second"),
     )
     _, out = _run(app, answer, rep=rep)
     assert out.ai_suggestions[0].explanation.summary == "first"
@@ -95,8 +96,8 @@ def _patch(original: str, path: str = "app/chat.py") -> dict:
 
 
 def test_patch_at_the_metadata_level_is_rejected(app):
-    rep = report([finding("FC-BC-001", line=10)])
-    answer = batch_json(explanation("FC-BC-001", [_fid(rep)], patch=_patch(BAD_LINE)))
+    rep = report([finding("FC-GQ-001", line=10)])
+    answer = batch_json(explanation("FC-GQ-001", [_fid(rep)], patch=_patch(BAD_LINE)))
     _, out = _run(app, answer, rep=rep)
     s = out.ai_suggestions[0]
     assert s.explanation is None and s.diff is None
@@ -104,8 +105,8 @@ def test_patch_at_the_metadata_level_is_rejected(app):
 
 
 def test_verbatim_patch_at_the_snippets_level_gets_a_local_labelled_diff(app):
-    rep = report([finding("FC-BC-001", line=10)])
-    answer = batch_json(explanation("FC-BC-001", [_fid(rep)], patch=_patch(BAD_LINE)))
+    rep = report([finding("FC-GQ-001", line=10)])
+    answer = batch_json(explanation("FC-GQ-001", [_fid(rep)], patch=_patch(BAD_LINE)))
     _, out = _run(app, answer, context="snippets", rep=rep)
     s = out.ai_suggestions[0]
     assert s.explanation is not None and s.explanation.patch is not None
@@ -115,9 +116,9 @@ def test_verbatim_patch_at_the_snippets_level_gets_a_local_labelled_diff(app):
 
 
 def test_non_verbatim_patch_is_rejected(app):
-    rep = report([finding("FC-BC-001", line=10)])
+    rep = report([finding("FC-GQ-001", line=10)])
     invented = "client.responses.create(store=True, model=m)"
-    answer = batch_json(explanation("FC-BC-001", [_fid(rep)], patch=_patch(invented)))
+    answer = batch_json(explanation("FC-GQ-001", [_fid(rep)], patch=_patch(invented)))
     _, out = _run(app, answer, context="snippets", rep=rep)
     assert out.ai_suggestions[0].rejected_reason == (
         "original_snippet is not verbatim in the snippet sent"
@@ -125,24 +126,24 @@ def test_non_verbatim_patch_is_rejected(app):
 
 
 def test_patch_for_a_path_that_was_not_sent_is_rejected(app):
-    rep = report([finding("FC-BC-001", line=10)])
+    rep = report([finding("FC-GQ-001", line=10)])
     answer = batch_json(
-        explanation("FC-BC-001", [_fid(rep)], patch=_patch(BAD_LINE, "app/other.py"))
+        explanation("FC-GQ-001", [_fid(rep)], patch=_patch(BAD_LINE, "app/other.py"))
     )
     _, out = _run(app, answer, context="snippets", rep=rep)
     assert out.ai_suggestions[0].rejected_reason == "patch path was not sent with a snippet"
 
 
 def test_code_fences_are_stripped_before_strict_parsing(app):
-    rep = report([finding("FC-BC-001", line=10)])
-    fenced = "```json\n" + batch_json(explanation("FC-BC-001", [_fid(rep)])) + "\n```"
+    rep = report([finding("FC-GQ-001", line=10)])
+    fenced = "```json\n" + batch_json(explanation("FC-GQ-001", [_fid(rep)])) + "\n```"
     _, out = _run(app, fenced, rep=rep)
     assert out.ai_suggestions[0].explanation is not None
 
 
 def test_prose_around_the_json_is_invalid_output(app):
-    rep = report([finding("FC-BC-001", line=10)])
-    answer = "Here you go:\n" + batch_json(explanation("FC-BC-001", [_fid(rep)]))
+    rep = report([finding("FC-GQ-001", line=10)])
+    answer = "Here you go:\n" + batch_json(explanation("FC-GQ-001", [_fid(rep)]))
     _, out = _run(app, answer, rep=rep)
     assert out.ai_suggestions[0].fallback_reason == "invalid_output"
 
@@ -150,15 +151,15 @@ def test_prose_around_the_json_is_invalid_output(app):
 @pytest.mark.parametrize(
     "override",
     [
-        {"summary": "x" * 601},
-        {"fix_steps": ["a"] * 7},
+        {"fix_steps": "one step"},
+        {"summary": None},
         {"model_stated_confidence": "certain"},
         {"extra_field": 1},
     ],
 )
 def test_schema_violations_are_invalid_output(app, override):
-    rep = report([finding("FC-BC-001", line=10)])
-    _, out = _run(app, batch_json(explanation("FC-BC-001", [_fid(rep)], **override)), rep=rep)
+    rep = report([finding("FC-GQ-001", line=10)])
+    _, out = _run(app, batch_json(explanation("FC-GQ-001", [_fid(rep)], **override)), rep=rep)
     s = out.ai_suggestions[0]
     assert s.explanation is None and s.fallback_reason == "invalid_output"
 
@@ -166,18 +167,29 @@ def test_schema_violations_are_invalid_output(app, override):
 @pytest.mark.parametrize(
     ("override", "reason"),
     [
-        ({"summary": "x" * 601}, "explanations.0.summary: string_too_long, length 601"),
-        ({"fix_steps": ["a"] * 7}, "explanations.0.fix_steps: too_long, length 7"),
+        ({"summary": 7}, "explanations.0.summary: string_type"),
         ({"model_stated_confidence": "zzz"}, "model_stated_confidence: literal_error"),
         ({"zzz": 1}, "explanations.0.?: extra_forbidden"),
     ],
 )
 def test_the_reason_names_the_field_but_never_the_answer(app, override, reason):
-    rep = report([finding("FC-BC-001", line=10)])
-    _, out = _run(app, batch_json(explanation("FC-BC-001", [_fid(rep)], **override)), rep=rep)
+    rep = report([finding("FC-GQ-001", line=10)])
+    _, out = _run(app, batch_json(explanation("FC-GQ-001", [_fid(rep)], **override)), rep=rep)
     rejected = out.ai_suggestions[0].rejected_reason or ""
     assert "1 error(s): " in rejected and reason in rejected
     assert "zzz" not in rejected and "xx" not in rejected
+
+
+def test_a_length_problem_is_named_next_to_another_fault(app):
+    """A length problem alone is made to fit (test_groq_explain.py), so it is only a reason
+    together with a fault that cannot be fixed."""
+    rep = report([finding("FC-GQ-001", line=10)])
+    override = {"summary": "x" * 601, "fix_steps": ["a"] * 7, "zzz": 1}
+    _, out = _run(app, batch_json(explanation("FC-GQ-001", [_fid(rep)], **override)), rep=rep)
+    rejected = out.ai_suggestions[0].rejected_reason or ""
+    assert "3 error(s): " in rejected and "zzz" not in rejected and "xx" not in rejected
+    assert "explanations.0.summary: string_too_long, length 601" in rejected
+    assert "explanations.0.fix_steps: too_long, length 7" in rejected
 
 
 def test_the_reason_for_broken_json_shows_only_its_length(app):
@@ -187,9 +199,9 @@ def test_the_reason_for_broken_json_shows_only_its_length(app):
 
 
 def test_secrets_in_ai_output_are_redacted(app):
-    rep = report([finding("FC-BC-001", line=10)])
+    rep = report([finding("FC-GQ-001", line=10)])
     leaked = "bc_live_" + "abcdefghijklmnop"
-    answer = batch_json(explanation("FC-BC-001", [_fid(rep)], root_cause=f"key {leaked}"))
+    answer = batch_json(explanation("FC-GQ-001", [_fid(rep)], root_cause=f"key {leaked}"))
     _, out = _run(app, answer, rep=rep)
     assert leaked not in out.model_dump_json()
     assert "[REDACTED]" in out.ai_suggestions[0].explanation.root_cause

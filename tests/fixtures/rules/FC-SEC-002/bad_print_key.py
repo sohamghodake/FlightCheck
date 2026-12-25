@@ -8,6 +8,6 @@ logger = logging.getLogger(__name__)
 
 
 def show_config():
-    api_key = os.environ["BHARATCODE_API_KEY"]
+    api_key = os.environ["GROQ_API_KEY"]
     print(f"Using key {api_key[:4]}...")
-    logger.info("auth header: %s", os.environ.get("BHARATCODE_API_KEY"))
+    logger.info("auth header: %s", os.environ.get("GROQ_API_KEY"))

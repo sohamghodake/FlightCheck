@@ -4,11 +4,11 @@ Each client binding and call site collects signals; the classification is the si
 highest confidence. Two ``high`` signals that disagree give ``unknown`` plus an ``info``
 diagnostic. A *supporting* signal (a documented model name) never outweighs a direct signal of
 the same confidence. Equal-confidence signals that still disagree resolve in the fixed order
-``bharatcode`` > ``groq`` > ``openai_compatible_unknown`` > ``openai_or_env`` > ``unknown``
-(ADR-024, ADR-036). Groq signals (ADR-036): a base URL or raw post naming ``api.groq.com``, a
-base URL read from an env var whose name has the word ``GROQ``, and the groq SDK's clients are
-``high``; an API key read from such an env var is ``medium``; a documented Groq model is
-supporting ``medium``.
+``groq`` > ``openai`` > ``openai_compatible_unknown`` > ``openai_or_env`` > ``unknown``
+(ADR-024, ADR-036, ADR-040). Groq signals (ADR-036): a base URL or raw post naming
+``api.groq.com``, a base URL read from an env var whose name has the word ``GROQ``, and the
+groq SDK's clients are ``high``; an API key read from such an env var is ``medium``; a
+documented Groq model is supporting ``medium``.
 Call sites whose receiver could not be resolved take the repo-level provider at ``low``
 confidence (ADR-011).
 """
@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
-from flightcheck.core.config import BHARATCODE_DOCUMENTED_MODELS, GROQ_DOCUMENTED_MODELS, GROQ_HOST
+from flightcheck.core.config import GROQ_DOCUMENTED_MODELS, GROQ_HOST
 from flightcheck.core.models import Confidence, Diagnostic, Location, ProviderDetection
 from flightcheck.scanner.parser import (
     GROQ_SDK_CONSTRUCTORS,
@@ -29,21 +29,15 @@ from flightcheck.scanner.parser import (
     RepoIndex,
 )
 
-Provider = Literal[
-    "bharatcode", "groq", "openai", "openai_compatible_unknown", "openai_or_env", "unknown"
-]
+Provider = Literal["groq", "openai", "openai_compatible_unknown", "openai_or_env", "unknown"]
 
-BHARATCODE_HOST = "bharatcode.ai"
-BHARATCODE_ENV_MARKER = "BHARATCODE"
 # Groq env names must contain GROQ as a whole word (GROQ_API_KEY, MY_GROQ_URL), never as part of
 # another word, so a generic name cannot become ``groq`` by accident (ADR-036).
 GROQ_ENV_WORD = "GROQ"
 _ENV_WORD_SPLIT = re.compile(r"[^A-Z0-9]+")
-# BHARATCODE_DOCUMENTED_MODELS (core.config) is re-exported here for existing callers.
 
 _CONFIDENCE_RANK = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
 _PROVIDER_ORDER: tuple[Provider, ...] = (
-    "bharatcode",
     "groq",
     "openai",
     "openai_compatible_unknown",
@@ -103,19 +97,6 @@ def binding_signals(binding: ClientBinding, declared_provider: str | None = None
     )
     base_env = binding.env_kwargs.get("base_url")
     key_env = binding.env_kwargs.get("api_key")
-    bc_base = False
-    if has_base_url and BHARATCODE_HOST in base_text.lower():
-        bc_base = True
-        signals.append(Signal("bharatcode", Confidence.HIGH, "base_url contains bharatcode.ai"))
-    if base_env and BHARATCODE_ENV_MARKER in base_env.upper():
-        bc_base = True
-        signals.append(
-            Signal("bharatcode", Confidence.HIGH, f"base_url read from env var {base_env}")
-        )
-    if key_env and BHARATCODE_ENV_MARKER in key_env.upper():
-        signals.append(
-            Signal("bharatcode", Confidence.MEDIUM, f"api_key read from env var {key_env}")
-        )
     groq_base = False
     if has_base_url and GROQ_HOST in base_text.lower():
         groq_base = True
@@ -127,7 +108,7 @@ def binding_signals(binding: ClientBinding, declared_provider: str | None = None
         signals.append(Signal("groq", Confidence.MEDIUM, f"api_key read from env var {key_env}"))
     if binding.constructor in GROQ_SDK_CONSTRUCTORS:
         signals.append(Signal("groq", Confidence.HIGH, f"groq SDK client ({binding.constructor})"))
-    if has_base_url and not bc_base and not groq_base:
+    if has_base_url and not groq_base:
         how = "a literal" if isinstance(base_literal, str) else "a non-literal value"
         if base_env:
             how = f"env var {base_env}"
@@ -135,7 +116,7 @@ def binding_signals(binding: ClientBinding, declared_provider: str | None = None
             Signal(
                 "openai_compatible_unknown",
                 Confidence.MEDIUM,
-                f"base_url set from {how} without bharatcode.ai",
+                f"base_url set from {how}, not Groq's",
             )
         )
     if not has_base_url and binding.constructor not in GROQ_SDK_CONSTRUCTORS:
@@ -154,8 +135,6 @@ def binding_signals(binding: ClientBinding, declared_provider: str | None = None
 
 
 def _declared(declared_provider: str | None) -> list[Signal]:
-    if declared_provider == "bharatcode":
-        return [Signal("bharatcode", Confidence.HIGH, "flightcheck.toml provider = bharatcode")]
     if declared_provider == "groq":
         return [Signal("groq", Confidence.HIGH, "flightcheck.toml provider = groq")]
     return []
@@ -165,27 +144,9 @@ def call_site_signals(call: CallSite) -> list[Signal]:
     """Signals visible at the call site itself (not inherited from its binding)."""
     signals: list[Signal] = []
     model = call.params.get("model")
-    if isinstance(model, str):
-        if model in BHARATCODE_DOCUMENTED_MODELS:
-            signals.append(
-                Signal(
-                    "bharatcode",
-                    Confidence.MEDIUM,
-                    f"model {model!r} is a BharatCode model",
-                    supporting=True,
-                )
-            )
-        elif model in GROQ_DOCUMENTED_MODELS:
-            signals.append(
-                Signal(
-                    "groq",
-                    Confidence.MEDIUM,
-                    f"model {model!r} is a Groq model",
-                    supporting=True,
-                )
-            )
-    if call.kind == "http.post" and call.url and BHARATCODE_HOST in call.url.lower():
-        signals.append(Signal("bharatcode", Confidence.HIGH, "raw HTTP post to bharatcode.ai"))
+    if isinstance(model, str) and model in GROQ_DOCUMENTED_MODELS:
+        text = f"model {model!r} is a Groq model"
+        signals.append(Signal("groq", Confidence.MEDIUM, text, supporting=True))
     if call.kind == "http.post" and call.url and GROQ_HOST in call.url.lower():
         signals.append(Signal("groq", Confidence.HIGH, f"raw HTTP post to {GROQ_HOST}"))
     return signals
@@ -293,7 +254,6 @@ def detect_providers(
 
 
 __all__ = [
-    "BHARATCODE_DOCUMENTED_MODELS",
     "GROQ_DOCUMENTED_MODELS",
     "DetectionResult",
     "Signal",

@@ -10,8 +10,6 @@ import pytest
 
 from flightcheck.core import capabilities as core_capabilities
 from flightcheck.core.config import (
-    BHARATCODE_DOCUMENTED_MODELS,
-    MAX_OUTPUT_TOKENS_CAP,
     ProviderConfig,
     load_config,
 )
@@ -19,68 +17,22 @@ from flightcheck.core.errors import ConfigError
 from flightcheck.core.models import Report
 from flightcheck.providers import capabilities
 from flightcheck.providers.capabilities import (
-    BHARATCODE_PROFILE,
-    BHARATCODE_SOURCE,
+    GROQ_PROFILE,
     Capability,
-    CapabilityEntry,
     CapabilityProfile,
     SupportLevel,
-    bharatcode_profile,
     generic_profile,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
 PROVIDERS_DIR = ROOT / "src" / "flightcheck" / "providers"
-CONTRACT = ROOT / "docs" / "BHARATCODE_CONTRACT.md"
+CONTRACT = ROOT / "docs" / "GROQ_CONTRACT.md"
 
 S, U, K = (
     SupportLevel.SUPPORTED_DOCUMENTED,
     SupportLevel.UNSUPPORTED_DOCUMENTED,
     SupportLevel.UNKNOWN,
 )
-
-# Hand-checked against BHARATCODE_CONTRACT.md §15.1 (supported / unsupported → 400 / not
-# documented).
-EXPECTED_LEVELS = {
-    Capability.LIST_MODELS: S,
-    Capability.RESPONSES_API: S,
-    Capability.CHAT_COMPLETIONS: S,
-    Capability.STREAM_RESPONSES: S,
-    Capability.STREAM_CHAT: K,
-    Capability.FUNCTION_TOOLS: S,
-    Capability.HOSTED_TOOLS: U,
-    Capability.STRUCTURED_OUTPUT_TEXT_FORMAT: S,
-    Capability.STRUCTURED_OUTPUT_RESPONSE_FORMAT: K,
-    Capability.STORE_TRUE: U,
-    Capability.PREVIOUS_RESPONSE_ID: U,
-    Capability.BACKGROUND: U,
-    Capability.IMAGE_INPUT: S,
-    Capability.AUDIO_INPUT: U,
-    Capability.VIDEO_INPUT: U,
-    Capability.FILE_INPUT: U,
-    Capability.REASONING_EFFORT_NONE: S,
-}
-
-
-def test_bharatcode_profile_matches_the_contract() -> None:
-    assert set(EXPECTED_LEVELS) == set(Capability)
-    for cap, level in EXPECTED_LEVELS.items():
-        assert BHARATCODE_PROFILE.level(cap) is level, cap
-
-
-def test_every_bharatcode_entry_cites_the_documentation_url() -> None:
-    assert BHARATCODE_SOURCE in CONTRACT.read_text(encoding="utf-8")
-    for cap in Capability:
-        entry = BHARATCODE_PROFILE.entry(cap)
-        assert entry.source == "https://bharatcode.ai/build", cap
-        assert entry.note, cap
-
-
-def test_bharatcode_profile_limits_and_models() -> None:
-    assert BHARATCODE_PROFILE.provider == "bharatcode"
-    assert BHARATCODE_PROFILE.base_url == "https://bharatcode.ai/api/model/v1"
-    assert BHARATCODE_PROFILE.max_output_tokens == MAX_OUTPUT_TOKENS_CAP == 32_000
-    assert set(BHARATCODE_PROFILE.documented_models) == BHARATCODE_DOCUMENTED_MODELS
 
 
 def test_missing_entry_defaults_to_unknown() -> None:
@@ -91,26 +43,9 @@ def test_missing_entry_defaults_to_unknown() -> None:
 
 def test_profiles_and_entries_are_frozen() -> None:
     with pytest.raises(ValueError):
-        BHARATCODE_PROFILE.base_url = "https://elsewhere"  # type: ignore[misc]
+        GROQ_PROFILE.base_url = "https://elsewhere"  # type: ignore[misc]
     with pytest.raises(ValueError):
-        BHARATCODE_PROFILE.entry(Capability.STORE_TRUE).level = S  # type: ignore[misc]
-
-
-def test_bharatcode_profile_copy_does_not_touch_the_constant() -> None:
-    profile = bharatcode_profile("http://127.0.0.1:9/api/model/v1/")
-    assert profile.base_url == "http://127.0.0.1:9/api/model/v1"
-    profile.entries[Capability.STREAM_CHAT] = CapabilityEntry(level=S, source="test")
-    assert BHARATCODE_PROFILE.level(Capability.STREAM_CHAT) is K
-
-
-def test_declarations_fill_only_unknown_bharatcode_entries() -> None:
-    profile = bharatcode_profile(
-        declared={Capability.STREAM_CHAT: True, Capability.STORE_TRUE: True}
-    )
-    assert profile.level(Capability.STREAM_CHAT) is SupportLevel.DECLARED
-    assert profile.entry(Capability.STREAM_CHAT).source == "flightcheck.toml"
-    # A documented fact cannot be declared away.
-    assert profile.level(Capability.STORE_TRUE) is U
+        GROQ_PROFILE.entry(Capability.STORE_TRUE).level = S  # type: ignore[misc]
 
 
 def test_generic_profile_is_unknown_except_declarations() -> None:
@@ -146,9 +81,9 @@ def test_report_capability_profile_is_typed() -> None:
 
 
 def test_capability_profile_round_trips_through_json() -> None:
-    data = json.loads(BHARATCODE_PROFILE.model_dump_json())
+    data = json.loads(GROQ_PROFILE.model_dump_json())
     assert data["entries"]["store_true"]["level"] == "unsupported_documented"
-    assert CapabilityProfile.model_validate(data) == BHARATCODE_PROFILE
+    assert CapabilityProfile.model_validate(data) == GROQ_PROFILE
 
 
 def test_declared_capabilities_are_capability_keys() -> None:
@@ -184,7 +119,7 @@ def test_declared_capabilities_from_toml(tmp_path: Path) -> None:
 
 def test_unknown_declared_capability_in_toml_is_a_config_error(tmp_path: Path) -> None:
     (tmp_path / "flightcheck.toml").write_text(
-        "[providers.bharatcode.declared_capabilities]\nteleport = true\n", encoding="utf-8"
+        "[providers.groq.declared_capabilities]\nteleport = true\n", encoding="utf-8"
     )
     with pytest.raises(ConfigError, match="declared_capabilities"):
         load_config(tmp_path, environ={})
@@ -221,7 +156,8 @@ def test_providers_import_no_sdk_mock_scanner_or_runtime() -> None:
         "base.py",
         "http.py",
         "sse.py",
-        "bharatcode.py",
+        "groq.py",
+        "openai_shape.py",
         "registry.py",
     }
     offenders = [

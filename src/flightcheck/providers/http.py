@@ -3,8 +3,8 @@
 - :func:`build_client` refuses to build a real client under ``FLIGHTCHECK_NO_NETWORK``; tests
   inject an ``httpx2`` transport instead (ADR-016). The API key goes only into the
   ``Authorization`` header.
-- :func:`error_from_response` maps an HTTP error to :class:`ProviderError`: status code first,
-  body hints second (plan §14.4).
+- :func:`error_from_transport` maps an ``httpx2`` exception to :class:`ProviderError`; an HTTP
+  error answer is mapped by the adapter, from :func:`kind_for_status` (plan §14.4).
 - :func:`send_with_retry` runs an operation under a :class:`RetryPolicy` (plan §14.5) with an
   injected ``sleep``.
 """
@@ -33,7 +33,6 @@ __all__ = [
     "HTTPX_ERRORS",
     "REQUEST_ID_HEADER",
     "build_client",
-    "error_from_response",
     "error_from_transport",
     "kind_for_status",
     "network_disabled",
@@ -46,7 +45,6 @@ __all__ = [
 
 NO_NETWORK_ENV = "FLIGHTCHECK_NO_NETWORK"
 REQUEST_ID_HEADER = "x-request-id"
-MODEL_NOT_IN_PLAN = "model_not_in_plan"
 _OFF_VALUES = frozenset({"", "0", "false", "no", "off"})
 _BODY_PREVIEW = 500
 
@@ -102,7 +100,7 @@ def build_client(
 
 
 def request_id_of(response: httpx2.Response) -> str | None:
-    """The ``x-request-id`` header (BharatCode asks for it in problem reports), if any."""
+    """The ``x-request-id`` header, if any."""
     value = response.headers.get(REQUEST_ID_HEADER)
     return redact(value) if value else None
 
@@ -120,9 +118,9 @@ def kind_for_status(status: int) -> ErrorKind:
     if status == 422:
         return ErrorKind.UNPROCESSABLE
     if status == 429:
-        return ErrorKind.RATE_LIMITED  # [UNVERIFIED] for BharatCode
+        return ErrorKind.RATE_LIMITED
     if status == 503:
-        return ErrorKind.BUSY  # documented: "model is busy, wait a few seconds and retry"
+        return ErrorKind.BUSY  # documented by Groq: wait before retrying (E3)
     if status >= 500:
         return ErrorKind.SERVER
     if status >= 400:
@@ -130,12 +128,9 @@ def kind_for_status(status: int) -> ErrorKind:
     return ErrorKind.MALFORMED_RESPONSE  # 1xx/3xx: not an answer an API client can use
 
 
-_RETRYABLE_KINDS = frozenset({ErrorKind.BUSY, ErrorKind.RATE_LIMITED})
-
-
 def parse_retry_after(value: str | None, *, now: datetime | None = None) -> float | None:
     """Seconds from a ``Retry-After`` header (delta-seconds or HTTP date); None if absent or
-    unparseable. Whether BharatCode sends it is [UNVERIFIED]."""
+    unparseable."""
     if not value:
         return None
     value = value.strip()
@@ -155,70 +150,13 @@ def parse_retry_after(value: str | None, *, now: datetime | None = None) -> floa
 
 
 def retry_after_of(error: ProviderError) -> float | None:
-    """The ``Retry-After`` delay attached by :func:`error_from_response`, if any."""
+    """The ``Retry-After`` delay attached to ``error`` by the adapter, if any."""
     value = getattr(error, "retry_after_s", None)
     return value if isinstance(value, float) else None
 
 
-def _error_details(body_text: str) -> tuple[str | None, str | None]:
-    """(message, code) from an OpenAI-style ``{"error": {...}}`` body; the shape is
-    [UNVERIFIED] for BharatCode, so anything else gives (None, None)."""
-    try:
-        body = json.loads(body_text)
-    except ValueError:
-        return None, None
-    if not isinstance(body, dict):
-        return None, None
-    error = body.get("error")
-    if isinstance(error, str):
-        return error, None
-    if not isinstance(error, dict):
-        message = body.get("message")
-        return (message if isinstance(message, str) else None), None
-    message = error.get("message")
-    code = error.get("code")
-    return (
-        message if isinstance(message, str) else None,
-        code if isinstance(code, str) else None,
-    )
-
-
 def _with_request_id(message: str, request_id: str | None) -> str:
     return f"{message} (x-request-id: {request_id})" if request_id else message
-
-
-def error_from_response(
-    status: int, headers: httpx2.Headers, body_text: str, *, provider: str = "provider"
-) -> ProviderError:
-    """Build a :class:`ProviderError` for an HTTP error answer.
-
-    Status first; then body hints: ``model_not_in_plan`` anywhere in the body means
-    ``FORBIDDEN`` whatever the status ([OBSERVED] in BharatCode desktop release notes; confirm
-    in Phase 10). The message is redacted and truncated by :class:`ProviderError`.
-    """
-    request_id = headers.get(REQUEST_ID_HEADER)
-    request_id = redact(request_id) if request_id else None
-    kind = kind_for_status(status)
-    if MODEL_NOT_IN_PLAN in body_text:
-        kind = ErrorKind.FORBIDDEN
-    message, code = _error_details(body_text)
-    if message is None:
-        preview = body_text.strip()[:_BODY_PREVIEW]
-        message = preview or "(empty body)"
-    label = f"{provider} answered HTTP {status} ({kind.value})"
-    if code:
-        label += f" [{code}]"
-    text = _with_request_id(f"{label}: {message}", request_id)
-    retry_after = parse_retry_after(headers.get("retry-after"))
-    error = ProviderError(
-        kind,
-        text,
-        http_status=status,
-        request_id=request_id,
-        retryable=kind in _RETRYABLE_KINDS,
-    )
-    error.retry_after_s = retry_after  # type: ignore[attr-defined]
-    return error
 
 
 # Every exception httpx2 raises while building, sending or reading a request.
@@ -243,11 +181,7 @@ def error_from_transport(exc: Exception, *, provider: str = "provider") -> Provi
         return ProviderError(
             ErrorKind.TIMEOUT,
             f"No answer from {provider} in time ({name}).",
-            hint=(
-                f"Raise providers.{provider}.timeout.read_s if {provider} needs longer."
-                if provider == "groq"
-                else "Requests can queue on BharatCode; raise providers.<name>.timeout.read_s."
-            ),
+            hint=f"Raise providers.{provider}.timeout.read_s if {provider} needs longer.",
         )
     if isinstance(exc, httpx2.UnsupportedProtocol | httpx2.InvalidURL):
         return ProviderError(
@@ -312,7 +246,7 @@ def send_with_retry(
     ``policy.retry_on`` (by default 503 busy, 429 and connection failures): never another 4xx,
     a timeout, or a non-error result such as a truncated response (callers return those).
     Delay = ``min(max_delay, base * 2**(attempt-1)) * jitter()``; a ``Retry-After`` header
-    ([UNVERIFIED] for BharatCode) is honoured: the wait is at least that long, and when it is
+    is honoured: the wait is at least that long, and when it is
     longer than ``max_delay_s`` the error is raised instead of waiting. Each attempt is
     appended to ``attempts`` when given. Anything other than a ``ProviderError`` propagates
     unchanged; callers convert transport errors first.

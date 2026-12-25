@@ -16,15 +16,12 @@ from flightcheck.providers.base import (
     ToolCall,
     Usage,
 )
-from flightcheck.providers.bharatcode import BharatCodeAdapter
 from flightcheck.providers.capabilities import (
-    BHARATCODE_PROFILE,
     GROQ_PROFILE,
     Capability,
     CapabilityEntry,
     CapabilityProfile,
     SupportLevel,
-    bharatcode_profile,
     generic_profile,
     groq_profile,
 )
@@ -32,9 +29,7 @@ from flightcheck.providers.groq import GroqAdapter
 from flightcheck.providers.registry import build_adapter
 
 __all__ = [
-    "BHARATCODE_PROFILE",
     "GROQ_PROFILE",
-    "BharatCodeAdapter",
     "Capability",
     "CapabilityEntry",
     "CapabilityProfile",
@@ -50,7 +45,6 @@ __all__ = [
     "SupportLevel",
     "ToolCall",
     "Usage",
-    "bharatcode_profile",
     "build_adapter",
     "generic_profile",
     "groq_profile",

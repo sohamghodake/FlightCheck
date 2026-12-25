@@ -766,6 +766,7 @@
     },
     "ProviderDetection": {
       "additionalProperties": false,
+      "description": "``bharatcode`` is never produced any more (ADR-040): it stays so that reports written\nbefore phase G6 can still be read.",
       "properties": {
         "provider": {
           "enum": [

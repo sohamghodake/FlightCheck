@@ -1,9 +1,8 @@
 """Groq adapter (GROQ_CONTRACT.md §3, §4.8): raw HTTP over httpx2 (ADR-003, ADR-004),
 synchronous (ADR-016). Phase G5, ADR-039.
 
-It reuses the OpenAI-shaped request, normalisation and SSE machinery of
-:class:`~flightcheck.providers.bharatcode.BharatCodeAdapter` (G6 folds that machinery into this
-module when the BharatCode adapter is removed) and replaces everything provider-specific:
+It adds everything provider-specific to the OpenAI-shaped request, normalisation and SSE
+machinery of :class:`~flightcheck.providers.openai_shape.OpenAIShapedAdapter`:
 
 - **Pre-flight** (before any network call): ``model`` is required (C1), and
   ``core.contract.groq_chat_contract_violations`` / ``groq_responses_contract_violations`` are
@@ -47,7 +46,7 @@ from flightcheck.core.contract import (
     groq_chat_contract_violations,
     groq_responses_contract_violations,
 )
-from flightcheck.core.errors import ConfigError, ErrorKind, ProviderError
+from flightcheck.core.errors import ErrorKind, ProviderError
 from flightcheck.core.logging import get_logger
 from flightcheck.core.models import Endpoint
 from flightcheck.core.redact import redact, redact_obj
@@ -58,15 +57,18 @@ from flightcheck.providers.base import (
     ResponsesRequest,
     StreamEvent,
 )
-from flightcheck.providers.bharatcode import BharatCodeAdapter, _safe_path, capabilities_used
 from flightcheck.providers.capabilities import groq_profile
 from flightcheck.providers.http import (
     HTTPX_ERRORS,
     REQUEST_ID_HEADER,
-    build_client,
     error_from_transport,
     kind_for_status,
     parse_retry_after,
+)
+from flightcheck.providers.openai_shape import (
+    OpenAIShapedAdapter,
+    capabilities_used,
+    safe_path,
 )
 from flightcheck.providers.sse import GROQ_ERROR_REASON, groq_chat_events
 
@@ -186,7 +188,7 @@ def clamp_budget(model: Any, field: str, value: Any) -> Any:
     return value
 
 
-class GroqAdapter(BharatCodeAdapter):
+class GroqAdapter(OpenAIShapedAdapter):
     """Synchronous Groq client. ``transport`` and ``sleep`` are injected by tests (ADR-016);
     ``jitter`` returns the back-off multiplier (default uniform 0.8–1.2)."""
 
@@ -200,22 +202,9 @@ class GroqAdapter(BharatCodeAdapter):
         *,
         jitter: Callable[[], float] | None = None,
     ) -> None:
-        # Not super().__init__: the profile and the error texts are Groq's.
-        self.config = config
-        self.profile = groq_profile(config.base_url, config.declared_capabilities)
-        self._sleep = sleep
-        self._jitter = jitter
+        profile = groq_profile(config.base_url, config.declared_capabilities)
+        super().__init__(config, profile, transport, sleep, jitter=jitter)
         self._warned_models: set[str] = set()
-        self._client = build_client(config.base_url, config.api_key, config.timeout, transport)
-        if config.api_key is None or not config.api_key.get_secret_value().strip():
-            self._client.close()
-            raise ConfigError(
-                f"No API key for provider '{config.name}': {config.api_key_env} is not set.",
-                hint=f"Export {config.api_key_env} in the environment (never in a file).",
-            )
-
-    def __repr__(self) -> str:
-        return f"GroqAdapter(name={self.config.name!r}, base_url={self.config.base_url!r})"
 
     # --- Payloads ---------------------------------------------------------------------------
 
@@ -395,7 +384,7 @@ class GroqAdapter(BharatCodeAdapter):
         for this one request (the probe's deliberate invalid-key request); like the
         configured key it goes only to the configured host.
         """
-        relative = _safe_path(path)  # the same path rules as raw_post
+        relative = safe_path(path)
         endpoint = {v: k for k, v in _PATHS.items()}.get(relative.split("?")[0].rstrip("/"))
         if json_body is not None and endpoint is not None and not allow_contract_violation:
             self._enforce(json_body, endpoint)

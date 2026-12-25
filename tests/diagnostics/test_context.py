@@ -6,27 +6,21 @@ import json
 from pathlib import Path
 
 import pytest
-from diag_support import FAKE_KEY, check, config, exchange, finding, report, scenario, service
+from diag_support import check, exchange, finding, report, scenario
 
-from flightcheck.core.config import BHARATCODE_DEFAULT_MODEL
 from flightcheck.core.models import CheckStatus, FindingKind, Severity
 from flightcheck.diagnostics import contract_excerpts as ce
 from flightcheck.diagnostics.context import (
     INSTANCES_PER_GROUP,
+    LEGACY_NOTE,
     SNIPPET_MAX_LINES,
     SNIPPET_TOTAL_CHARS,
+    is_legacy_report,
     select,
 )
-from flightcheck.diagnostics.prompt import INSTRUCTIONS, build_request, preview_payload
 from flightcheck.diagnostics.sanitize import Sanitizer
-from flightcheck.diagnostics.schema import SCHEMA_NAME
-from flightcheck.diagnostics.service import ExplainOptions
 from flightcheck.orchestrator import check_catalogue
-from flightcheck.providers.bharatcode import BharatCodeAdapter
 from flightcheck.runtime.validators import CHECKS
-
-CONTRACT = Path(__file__).resolve().parents[2] / "docs" / "BHARATCODE_CONTRACT.md"
-
 
 # --- selection --------------------------------------------------------------------------------
 
@@ -37,15 +31,15 @@ def test_groups_ordered_by_severity_then_count_then_rule_id():
             finding("FC-GEN-004", severity=Severity.MEDIUM, line=1),
             finding("FC-GEN-005", severity=Severity.MEDIUM, line=2),
             finding("FC-GEN-005", severity=Severity.MEDIUM, line=3),
-            finding("FC-BC-002", severity=Severity.HIGH, line=4),
-            finding("FC-BC-001", severity=Severity.HIGH, line=5),
+            finding("FC-GQ-002", severity=Severity.HIGH, line=4),
+            finding("FC-GQ-001", severity=Severity.HIGH, line=5),
             finding("FC-GEN-003", severity=Severity.LOW, line=6),
         ]
     )
     sel = select(rep, max_groups=10)
     assert [g.rule_id for g in sel.groups] == [
-        "FC-BC-001",
-        "FC-BC-002",
+        "FC-GQ-001",
+        "FC-GQ-002",
         "FC-GEN-005",
         "FC-GEN-004",
         "FC-GEN-003",
@@ -54,7 +48,7 @@ def test_groups_ordered_by_severity_then_count_then_rule_id():
 
 def test_group_and_instance_limits():
     rep = report(
-        [finding("FC-BC-001", line=n) for n in range(1, 6)]
+        [finding("FC-GQ-001", line=n) for n in range(1, 6)]
         + [finding(f"FC-GEN-00{n}", severity=Severity.LOW, line=n) for n in range(1, 7)]
     )
     sel = select(rep)  # default 5 groups
@@ -70,7 +64,7 @@ def test_selects_failed_unmirrored_and_needs_review_checks_only():
     unmirrored = check("FC-RT-013", "S04", status=CheckStatus.FAILED, severity=Severity.HIGH)
     review = check("FC-RT-041", "S02")
     ignored = [
-        check("FC-RT-001", "S01", status=status)
+        check("FC-RT-008", "S01", status=status)
         for status in (
             CheckStatus.PASSED,
             CheckStatus.SKIPPED,
@@ -80,7 +74,7 @@ def test_selects_failed_unmirrored_and_needs_review_checks_only():
     ]
     runtime = finding("FC-RT-012", kind=FindingKind.RUNTIME, path=None, check_ref=mirrored.id)
     rep = report(
-        [runtime, finding("FC-BC-007", kind=FindingKind.HYPOTHESIS, severity=Severity.LOW)],
+        [runtime, finding("FC-GQ-006", kind=FindingKind.HYPOTHESIS, severity=Severity.LOW)],
         [
             scenario("S04", [mirrored, unmirrored]),
             scenario("S02", [review]),
@@ -93,7 +87,7 @@ def test_selects_failed_unmirrored_and_needs_review_checks_only():
         "FC-RT-012": [runtime.id],  # the finding, not the mirrored check again
         "FC-RT-013": ["S04:FC-RT-013"],
         "FC-RT-041": ["S02:FC-RT-041"],
-        "FC-BC-007": [rep.findings[1].id],  # hypotheses are explained too
+        "FC-GQ-006": [rep.findings[1].id],  # hypotheses are explained too
     }
 
 
@@ -173,7 +167,7 @@ def test_snippet_is_capped_at_forty_lines_and_clipped_at_file_edges(tmp_path):
 def test_total_snippet_budget(tmp_path):
     for n in range(1, 6):
         _write(tmp_path, f"app/f{n}.py", 60, width=300)  # ~5 KB per 17-line snippet
-    rep = report([finding(f"FC-BC-00{n}", path=f"app/f{n}.py", line=30) for n in range(1, 6)])
+    rep = report([finding(f"FC-GQ-00{n}", path=f"app/f{n}.py", line=30) for n in range(1, 6)])
     sel = select(rep, level="snippets", repo=tmp_path)
     sent = [i.snippet for g in sel.groups for i in g.instances if i.snippet]
     assert 0 < len(sent) < 5 and sum(len(s) for s in sent) <= SNIPPET_TOTAL_CHARS
@@ -206,83 +200,55 @@ def test_check_traffic_excerpt_is_capped(tmp_path):
     assert instance.traffic_excerpt is not None and len(instance.traffic_excerpt) <= 2000
 
 
-# --- contract excerpts ------------------------------------------------------------------------
+# --- contract excerpts (verbatim check and coverage: test_groq_explain.py) ---------------------
 
 
-def test_every_excerpt_still_appears_verbatim_in_the_contract_document():
-    lines = CONTRACT.read_text(encoding="utf-8").splitlines()
-    for table in (ce.VERIFIED, ce.UNVERIFIED):
-        for topic, text in table.items():
-            assert any(line.startswith(f"| {topic} ") and text in line for line in lines), (
-                f"contract drift: {topic!r}"
-            )
+def test_excerpts_keep_their_label():
+    labels = ("[VERIFIED", "[OBSERVED", "[UNVERIFIED")
+    for rule_id in ce.GROQ_RULE_ROWS:
+        for line in (ce.excerpt_for(rule_id) or "").splitlines():
+            assert line.startswith(labels), (rule_id, line)
+    assert ce.excerpt_for("FC-RT-008") is None  # baseline exit: no contract row
 
 
-def test_unverified_topics_keep_their_label_and_every_topic_exists():
-    for text in ce.UNVERIFIED.values():
-        assert text.startswith("**[UNVERIFIED]**")
-    for rule_id, topics in ce.RULE_TOPICS.items():
-        for topic in topics:
-            assert topic in ce.VERIFIED or topic in ce.UNVERIFIED, (rule_id, topic)
-    assert "[UNVERIFIED]" in (ce.excerpt_for("FC-BC-007") or "")
-    assert (ce.excerpt_for("FC-BC-001") or "").startswith("[VERIFIED] Responses — unsupported")
+# --- the contract of each group (ADR-040) ------------------------------------------------------
 
 
-def test_excerpts_cover_every_runtime_check_with_a_contract_row():
-    without_contract = {"FC-RT-008", "FC-RT-060"}  # baseline exit, request limit: no row
-    # Groq-only checks (G4): the excerpts are BharatCode's contract; Groq excerpts come with
-    # explain --llm groq in G5.
-    without_contract |= {"FC-RT-009", "FC-RT-015", "FC-RT-044"}
-    assert set(CHECKS) - set(ce.RULE_TOPICS) == without_contract
-    assert ce.excerpts_for(["FC-RT-008", "FC-BC-001"]).keys() == {"FC-BC-001"}
+def _group(rule_id: str, provider: str | None, options: dict[str, str]):
+    item = finding(rule_id)
+    item.provider = provider
+    rep = report([item])
+    rep.metadata.options.update(options)
+    return select(rep).groups[0]
 
 
-# --- prompt and request -----------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("rule_id", "provider", "options", "contract"),
+    [
+        ("FC-GQ-001", None, {}, "groq"),
+        ("FC-GEN-004", "groq", {}, "groq"),
+        ("FC-GEN-004", "openai_compatible_unknown", {}, "none"),
+        ("FC-GEN-004", "openai_or_env", {"mock_provider": "groq"}, "none"),
+        ("FC-SEC-002", None, {"mock_provider": "groq"}, "groq"),
+        ("FC-SEC-002", None, {"provider": "groq"}, "groq"),
+        ("FC-SEC-002", None, {"mock_provider": "openai_compatible"}, "none"),
+        ("FC-SEC-002", None, {}, "none"),
+        ("FC-BC-001", "bharatcode", {}, "none"),  # an old report: no excerpts, no crash
+    ],
+)
+def test_contract_of_a_group(rule_id, provider, options, contract):
+    assert _group(rule_id, provider, options).contract == contract
 
 
-def test_request_matches_plan_19_5(tmp_path):
-    plan = service(config(tmp_path, llm="fake")).prepare(
-        report([finding()]), ExplainOptions(repo=tmp_path)
-    )
-    request = plan.calls[0].request
-    assert request.model == BHARATCODE_DEFAULT_MODEL and request.store is False
-    assert request.max_output_tokens == 4000 and request.reasoning_effort == "none"
-    assert request.instructions == INSTRUCTIONS
-    assert request.text_format is not None
-    assert request.text_format["name"] == SCHEMA_NAME and request.text_format["strict"] is True
-    assert request.text_format["type"] == "json_schema"
-    document = json.loads(str(request.input))
-    assert document["provider"] == "bharatcode" and document["context_level"] == "metadata"
-    assert set(document["contract_excerpts"]) == {"FC-BC-001"}
-    assert document["groups"][0]["instances"][0]["path"] == "app/chat.py"
-
-
-@pytest.mark.parametrize("structured", [True, False])
-def test_preview_payload_equals_the_adapter_payload(structured):
-    from diag_support import mock_transport
-    from pydantic import SecretStr
-
-    from flightcheck.core.config import BHARATCODE_BASE_URL, ProviderConfig
-
-    adapter = BharatCodeAdapter(
-        ProviderConfig(
-            name="bharatcode",
-            kind="bharatcode",
-            base_url=BHARATCODE_BASE_URL,
-            api_key=SecretStr(FAKE_KEY),
-        ),
-        transport=mock_transport().transport,
-        sleep=lambda _s: None,
-    )
-    request = build_request(
-        '{"groups": []}',
-        model="qwen-3.8-27b",
-        max_output_tokens=4000,
-        reasoning_none=structured,
-        structured=structured,
-    )
-    with adapter:
-        assert preview_payload(request) == adapter.responses_payload(request)
+def test_only_an_old_report_gets_the_legacy_note():
+    assert not is_legacy_report(report([finding()]))
+    assert LEGACY_NOTE not in select(report([finding()])).notes
+    old = finding("FC-BC-001")
+    old.provider = "bharatcode"
+    assert is_legacy_report(report([old])) and LEGACY_NOTE in select(report([old])).notes
+    ran = report([])
+    ran.metadata.options["mock_provider"] = "bharatcode"
+    assert is_legacy_report(ran)
 
 
 def test_sanitizer_is_applied_to_group_fields(tmp_path):

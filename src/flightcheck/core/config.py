@@ -6,12 +6,12 @@ variable named by ``providers.<name>.api_key_env`` and held as ``SecretStr``.
 TOML layout::
 
     [project]
-    provider = "bharatcode"        # optional; overrides provider detection ("groq" too)
+    provider = "groq"              # optional; overrides provider detection
 
-    [providers.bharatcode]         # optional; partial overrides of the built-in profile
-    default_model = "qwen-3.8-27b"
-    [providers.bharatcode.timeout]
-    read_s = 300
+    [providers.groq]               # optional; partial overrides of the built-in profile
+    default_model = "openai/gpt-oss-120b"
+    [providers.groq.timeout]
+    read_s = 120
 
     [scan]
     exclude = ["examples/**"]
@@ -49,20 +49,13 @@ from flightcheck.core.redact import register_secret
 
 CONFIG_FILENAME = "flightcheck.toml"
 
-# Documented BharatCode defaults (docs/BHARATCODE_CONTRACT.md §15.3).
-BHARATCODE_BASE_URL = "https://bharatcode.ai/api/model/v1"
-BHARATCODE_API_KEY_ENV = "BHARATCODE_API_KEY"
-BHARATCODE_DEFAULT_MODEL = "qwen-3.8-27b"
-MAX_OUTPUT_TOKENS_CAP = 32_000
+# BharatCode was FlightCheck's first provider; its support was removed in phase G6 (ADR-040). The
+# name is refused with a clear error wherever a user can still write it.
+REMOVED_PROVIDER = "bharatcode"
+REMOVED_PROVIDER_MESSAGE = "BharatCode support was removed from FlightCheck"
 
-# Documented contract facts shared by the scanner rules and the mock (BHARATCODE_CONTRACT.md
-# §15.1). They live in core so that neither package has to import the other.
-BHARATCODE_DOCUMENTED_MODELS = frozenset({"qwen-3.8-27b", "deepseek-v4.1-flash"})
-BHARATCODE_PRO_ONLY_MODEL = "deepseek-v4.1-flash"
-# Audio/video/file input is documented as unsupported on /responses; the exact rejected
-# type names are [UNVERIFIED] (OpenAI's names are used).
-UNSUPPORTED_INPUT_TYPES = frozenset({"input_audio", "input_file"})
-FILE_INPUT_KEYS = ("file_id", "file_data")
+# FlightCheck's own ceiling for one `explain` answer (not a provider limit).
+EXPLAIN_MAX_OUTPUT_TOKENS = 32_000
 
 # Documented Groq defaults and facts (docs/GROQ_CONTRACT.md, read 18 Nov 2026; ADR-035/036).
 # The one live check of the contract (scripts/groq_probe.py, docs/GROQ_LIVE_RESULTS.md): messages
@@ -169,7 +162,9 @@ GROQ_DOCUMENTED_MODELS = frozenset(GROQ_MODELS)
 GROQ_TEST_BASE_URL_ENV = (GROQ_BASE_URL_ENV, "OPENAI_BASE_URL")
 GROQ_TEST_API_KEY_ENV = (GROQ_API_KEY_ENV, "OPENAI_API_KEY")
 GROQ_TEST_SCENARIOS = ("S01", "S02", "S03", "S04", "S05", "S06", "S11")
-RuntimeProvider = Literal["bharatcode", "groq"]
+# What a `flightcheck test` run imitates (ADR-038, ADR-040): Groq, or a neutral OpenAI-shaped API
+# for an app that is not a Groq app.
+RuntimeProvider = Literal["groq", "openai_compatible"]
 # Shut down for free/developer usage (contract M2): requests to these IDs fail. The two Llama
 # models shut down on 16 Aug 2026 for free/developer tiers stay in GROQ_MODELS (Enterprise).
 GROQ_DECOMMISSIONED_MODELS = frozenset(
@@ -214,6 +209,9 @@ GROQ_DECOMMISSIONED_MODELS = frozenset(
     }
 )
 
+OPENAI_API_KEY_ENV = "OPENAI_API_KEY"
+OPENAI_BASE_URL_ENV = "OPENAI_BASE_URL"
+
 MIB = 1024 * 1024
 
 # Keys whose names look like they hold a secret. Keys ending in "_env" name an environment
@@ -249,7 +247,7 @@ class RetryPolicy(_Config):
     """Bounded retries with exponential backoff (executed by providers/http.py)."""
 
     max_attempts: int = Field(default=3, ge=1, le=10)  # total, including the first
-    base_delay_s: float = Field(default=2.0, ge=0)  # BharatCode: "wait a few seconds"
+    base_delay_s: float = Field(default=2.0, ge=0)
     max_delay_s: float = Field(default=20.0, ge=0)
     retry_on: frozenset[ErrorKind] = frozenset(
         {ErrorKind.BUSY, ErrorKind.RATE_LIMITED, ErrorKind.CONNECTION}
@@ -268,10 +266,11 @@ class RetryPolicy(_Config):
 
 class ProviderConfig(_Config):
     name: str
-    kind: Literal["bharatcode", "groq", "openai_compatible"]
+    kind: Literal["groq", "openai_compatible"]
     base_url: str
-    api_key_env: str = BHARATCODE_API_KEY_ENV
-    default_model: str = BHARATCODE_DEFAULT_MODEL
+    # Defaults for a custom profile; the built-in Groq profile sets its own.
+    api_key_env: str = OPENAI_API_KEY_ENV
+    default_model: str = ""
     timeout: TimeoutConfig = Field(default_factory=TimeoutConfig)
     retry: RetryPolicy = Field(default_factory=RetryPolicy)
     # [providers.<name>.declared_capabilities] in flightcheck.toml: True → DECLARED, False →
@@ -290,12 +289,8 @@ class ProviderConfig(_Config):
 
 def _default_providers() -> dict[str, ProviderConfig]:
     return {
-        "bharatcode": ProviderConfig(
-            name="bharatcode", kind="bharatcode", base_url=BHARATCODE_BASE_URL
-        ),
         # Groq (ADR-036): contract §3 defaults. Timeouts follow the groq SDK's 60 s read
-        # default rather than BharatCode's queue-sized 300 s; retries wait 1 s, then double
-        # (capped at 30 s). Used by GroqAdapter (G5).
+        # default; retries wait 1 s, then double (capped at 30 s). Used by GroqAdapter.
         "groq": ProviderConfig(
             name="groq",
             kind="groq",
@@ -356,10 +351,8 @@ class TestConfig(_Config):
     command: list[str] = Field(min_length=1)
     cwd: str = "."
     timeout_s: int = Field(default=60, ge=1, le=600)
-    base_url_env: list[str] = Field(
-        default_factory=lambda: ["BHARATCODE_BASE_URL", "OPENAI_BASE_URL"]
-    )
-    api_key_env: list[str] = Field(default_factory=lambda: ["BHARATCODE_API_KEY", "OPENAI_API_KEY"])
+    base_url_env: list[str] = Field(default_factory=lambda: [OPENAI_BASE_URL_ENV])
+    api_key_env: list[str] = Field(default_factory=lambda: [OPENAI_API_KEY_ENV])
     scenarios: list[str] = Field(default_factory=lambda: ["S01", "S02", "S03", "S04", "S05", "S06"])
     stdin: str = ""
     max_requests: int = Field(default=25, ge=1)
@@ -367,7 +360,7 @@ class TestConfig(_Config):
 
     def for_provider(self, provider: RuntimeProvider) -> TestConfig:
         """This section with the run provider's defaults for fields the developer did not set
-        (ADR-038). BharatCode runs get ``self`` unchanged; Groq runs get the Groq variable names
+        (ADR-038). Other runs get ``self`` unchanged; Groq runs get the Groq variable names
         and scenario list (``GROQ_TEST_*``) wherever ``base_url_env``, ``api_key_env`` or
         ``scenarios`` was left at its default. A field set in ``flightcheck.toml`` or an
         override always wins."""
@@ -400,17 +393,18 @@ class TestConfig(_Config):
 
 
 class ExplainConfig(_Config):
-    # None: bharatcode if its key is set, else none. Groq is never chosen by a key alone; it
-    # needs llm = "groq" (--llm groq, FLIGHTCHECK_LLM=groq). ADR-039.
-    llm: Literal["none", "fake", "bharatcode", "groq"] | None = None
-    provider: str = "bharatcode"
+    # None means "none", whatever keys are exported: GROQ_API_KEY is often set for the app being
+    # checked, so a key alone must never lead to an offer to send data. Groq needs llm = "groq"
+    # (--llm groq, FLIGHTCHECK_LLM=groq). ADR-040.
+    llm: Literal["none", "fake", "groq"] | None = None
+    provider: str = "groq"
     model: str | None = None  # None: the provider's default_model
     context: Literal["metadata", "snippets"] = "metadata"
     max_groups: int = Field(default=5, ge=1)
     max_calls: int = Field(default=3, ge=1)
-    max_output_tokens: int = Field(default=4000, ge=1, le=MAX_OUTPUT_TOKENS_CAP)
-    # Minimal reasoning: BharatCode reasoning: {"effort": "none"}; Groq reasoning_effort "low"
-    # with include_reasoning false where the catalogue documents "low" (§3, M4, M5; ADR-039).
+    max_output_tokens: int = Field(default=4000, ge=1, le=EXPLAIN_MAX_OUTPUT_TOKENS)
+    # Minimal reasoning: reasoning_effort "low" with include_reasoning false where the catalogue
+    # documents "low" (§3, M4, M5; ADR-039).
     reasoning_none: bool = True
 
 
@@ -449,13 +443,41 @@ def _reject_secrets(data: Any, source: str, path: tuple[str, ...] = ()) -> None:
                     f"{source} must not contain secrets: '{'.'.join(key_path)}' has a value.",
                     hint=(
                         "Remove it and export the key in the environment variable named by "
-                        f"api_key_env (default {BHARATCODE_API_KEY_ENV}) instead."
+                        f"api_key_env (e.g. {GROQ_API_KEY_ENV}) instead."
                     ),
                 )
             _reject_secrets(value, source, key_path)
     elif isinstance(data, list):
         for index, item in enumerate(data):
             _reject_secrets(item, source, (*path, str(index)))
+
+
+def _reject_removed_provider(data: Mapping[str, Any]) -> None:
+    """A clear error for every place that can still name BharatCode (ADR-040), instead of a
+    generic validation message."""
+    providers = data.get("providers")
+    explain = data.get("explain")
+    places: list[tuple[str, str]] = []
+    if data.get("provider") == REMOVED_PROVIDER:
+        places.append(("provider", 'use provider = "groq", or remove it to detect the provider'))
+    if isinstance(providers, Mapping):
+        for name, profile in providers.items():
+            kind = profile.get("kind") if isinstance(profile, Mapping) else None
+            if REMOVED_PROVIDER in (name, kind):
+                places.append((f"[providers.{name}]", "use [providers.groq], or remove the table"))
+    if isinstance(explain, Mapping):
+        if explain.get("llm") == REMOVED_PROVIDER:
+            places.append(("explain.llm", 'use "groq", or "none"'))
+        if explain.get("provider") == REMOVED_PROVIDER:
+            places.append(("explain.provider", 'use "groq", or remove it'))
+    if places:
+        raise ConfigError(
+            f"{REMOVED_PROVIDER_MESSAGE}, but the configuration still names it: "
+            f"{', '.join(where for where, _ in places)}.",
+            hint=f"In {CONFIG_FILENAME} or FLIGHTCHECK_*: "
+            + "; ".join(f"{where}: {fix}" for where, fix in places)
+            + ".",
+        )
 
 
 def _deep_merge(base: dict[str, Any], extra: Mapping[str, Any]) -> dict[str, Any]:
@@ -565,6 +587,7 @@ def load_config(
         _reject_secrets(cleaned, "Command-line options")
         merged = _deep_merge(merged, cleaned)
 
+    _reject_removed_provider(merged)
     try:
         config = FlightCheckConfig.model_validate(merged)
     except ValidationError as exc:

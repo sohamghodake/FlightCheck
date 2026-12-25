@@ -5,4 +5,4 @@ import os
 
 import httpx2
 
-http = httpx2.Client(base_url=os.environ["BHARATCODE_BASE_URL"])
+http = httpx2.Client(base_url=os.environ["GROQ_BASE_URL"])

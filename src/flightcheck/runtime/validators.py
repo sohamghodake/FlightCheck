@@ -20,11 +20,11 @@ Status rules (ADR-018, plan §21.2, §20.14):
 The documented 400s come from ``core.contract`` (shared with the mock and the adapter), the
 limits from ``core.config``; nothing here re-implements them.
 
-Provider (ADR-038): ``CheckConfig.provider`` is the run's provider. BharatCode runs keep every
-message and status rule unchanged. Groq runs evaluate the Groq every-scenario checks
-(``scenarios.GROQ_EVERY_SCENARIO_CHECK_IDS``), judge FC-RT-006/007 against Groq's dated catalogue,
-and word messages from docs/GROQ_CONTRACT.md (row IDs cited; [UNVERIFIED] rows stay labelled).
-Titles, remediation and documentation links per provider come from :func:`meta_for`.
+Provider (ADR-038, ADR-040): ``CheckConfig.provider`` is what the run imitates. Groq runs evaluate
+the Groq contract checks (``scenarios.GROQ_CONTRACT_CHECK_IDS``) and word every message from
+docs/GROQ_CONTRACT.md (row IDs cited; [UNVERIFIED] rows stay labelled). A generic run
+(``openai_compatible``) evaluates no provider's contract: only the provider-neutral checks, worded
+from OpenAI's conventions. Titles, remediation and links come from :func:`meta_for`.
 """
 
 from __future__ import annotations
@@ -37,13 +37,10 @@ from functools import wraps
 from typing import Any
 
 from flightcheck.core.config import (
-    BHARATCODE_DOCUMENTED_MODELS,
-    BHARATCODE_PRO_ONLY_MODEL,
     GROQ_CATALOGUE_DATE,
     GROQ_DECOMMISSIONED_MODELS,
     GROQ_LIVE_DATE,
     GROQ_MODELS,
-    MAX_OUTPUT_TOKENS_CAP,
     ExpectConfig,
     RuntimeProvider,
     TestConfig,
@@ -51,9 +48,7 @@ from flightcheck.core.config import (
 from flightcheck.core.contract import (
     GROQ_BUILTIN_TOOL_TYPES,
     GROQ_DOCUMENTED_TOOL_TYPES,
-    Violation,
     groq_responses_contract_violations,
-    responses_contract_violations,
 )
 from flightcheck.core.models import (
     AppRun,
@@ -81,7 +76,6 @@ from flightcheck.runtime.scenarios import (
     Scenario,
 )
 
-DOC_URL = "https://bharatcode.ai/build"
 # Groq pages each check's contract rows come from (docs/GROQ_CONTRACT.md "Sources").
 _GROQ_DOCS = "https://console.groq.com/docs"
 GROQ_DOC_RESPONSES = f"{_GROQ_DOCS}/responses-api"
@@ -94,9 +88,8 @@ GROQ_DOC_RATE_LIMITS = f"{_GROQ_DOCS}/rate-limits"
 GROQ_DOC_SECURITY = f"{_GROQ_DOCS}/production-readiness/security-onboarding"
 GROQ_DOC_CHECKLIST = f"{_GROQ_DOCS}/production-readiness/production-ready-checklist"
 GROQ_DATE = GROQ_CATALOGUE_DATE
-BHARATCODE_ONLY: frozenset[str] = frozenset({"bharatcode"})
 GROQ_ONLY: frozenset[str] = frozenset({"groq"})
-BOTH: frozenset[str] = frozenset({"bharatcode", "groq"})
+BOTH: frozenset[str] = frozenset({"groq", "openai_compatible"})
 NO_TRAFFIC_REASON = (
     "no traffic observed — the app may be using a different base URL variable, failed before "
     "calling the API, or was not given input"
@@ -114,8 +107,8 @@ _MODEL_ENDPOINTS = (Endpoint.RESPONSES, Endpoint.CHAT_COMPLETIONS)
 
 @dataclass(frozen=True)
 class CheckMeta:
-    """One check. ``title``/``remediation`` are the BharatCode texts (or the only texts of a
-    Groq-only check); ``groq_*`` replace them on Groq runs when set. ``providers`` is the
+    """One check. ``title``/``remediation`` are the provider-neutral texts (or the only texts of
+    a Groq-only check); ``groq_*`` replace them on Groq runs when set. ``providers`` is the
     gating table's row (ADR-038): the runs the check is evaluated on."""
 
     id: str
@@ -123,7 +116,6 @@ class CheckMeta:
     severity: Severity
     remediation: str
     providers: frozenset[str] = BOTH
-    groq_title: str | None = None
     groq_remediation: str | None = None
     groq_doc_url: str | None = None
 
@@ -191,7 +183,7 @@ class CheckConfig:
     recording_complete: bool = True
     missing_records: int = 0  # TrafficRecorder.dropped + record_failures
     aborted_for_limit: bool = False  # FlightCheck stopped the app after max_requests
-    provider: RuntimeProvider = "bharatcode"  # the run's provider (ADR-038)
+    provider: RuntimeProvider = "openai_compatible"  # the run's provider (ADR-038)
     expectations: Expectations = field(init=False)
 
     def __post_init__(self) -> None:
@@ -206,66 +198,33 @@ CHECKS: dict[str, CheckMeta] = {
     meta.id: meta
     for meta in (
         CheckMeta(
-            "FC-RT-001",
-            "store is false on /responses",
-            Severity.HIGH,
-            "Send store=false on every /responses request and replay history in input.",
-            providers=BHARATCODE_ONLY,
-        ),
-        CheckMeta(
             "FC-RT-002",
             "No previous_response_id",
             Severity.HIGH,
-            "Remove previous_response_id; the Responses API is stateless on BharatCode: replay "
-            "prior turns and output items in input.",
-            groq_remediation="Remove previous_response_id: Groq lists it as not supported on "
+            "Remove previous_response_id: Groq lists it as not supported on "
             "/responses (contract R4) and the API is not stateful (R3), so replay prior turns "
             "and output items in input.",
+            providers=GROQ_ONLY,
             groq_doc_url=GROQ_DOC_RESPONSES,
         ),
         CheckMeta(
-            "FC-RT-003",
-            "Only function tools",
-            Severity.HIGH,
-            'Replace hosted tools with your own {"type": "function"} tools and run them in '
-            "your app.",
-            providers=BHARATCODE_ONLY,
-        ),
-        CheckMeta(
-            "FC-RT-004",
-            "No background mode",
-            Severity.HIGH,
-            "Remove background=true and run the request synchronously.",
-            providers=BHARATCODE_ONLY,
-        ),
-        CheckMeta(
-            "FC-RT-005",
-            "Supported input modalities",
-            Severity.HIGH,
-            "Send text or image input only; audio, video and file input are not supported.",
-            providers=BHARATCODE_ONLY,
-        ),
-        CheckMeta(
             "FC-RT-006",
-            "Output budget ≤ 32 000",
+            "Output budget within the model's maximum",
             Severity.MEDIUM,
-            f"Keep max_output_tokens / max_tokens at or below {MAX_OUTPUT_TOKENS_CAP}.",
-            groq_title="Output budget within the model's maximum",
-            groq_remediation="Keep max_completion_tokens (Chat) / max_output_tokens (Responses) "
+            "Keep max_completion_tokens (Chat) / max_output_tokens (Responses) "
             "within the model's documented maximum completion tokens (Groq's models page; "
             f"FlightCheck's catalogue is dated {GROQ_DATE}).",
+            providers=GROQ_ONLY,
             groq_doc_url=GROQ_DOC_MODELS,
         ),
         CheckMeta(
             "FC-RT-007",
-            "Model in the documented catalogue",
+            "Model in Groq's catalogue",
             Severity.MEDIUM,
-            "Use a documented model ID (qwen-3.8-27b, or deepseek-v4.1-flash on Pro) and "
-            "always send model.",
-            groq_title="Model in Groq's catalogue",
-            groq_remediation="Always send model, and use a model from Groq's catalogue that is "
+            "Always send model, and use a model from Groq's catalogue that is "
             "not decommissioned (GET /models lists the models active for your key, contract "
             f"M2, M6; FlightCheck's catalogue is dated {GROQ_DATE}).",
+            providers=GROQ_ONLY,
             groq_doc_url=GROQ_DOC_MODELS,
         ),
         CheckMeta(
@@ -393,10 +352,9 @@ CHECKS: dict[str, CheckMeta] = {
         ),
         CheckMeta(
             "FC-RT-040",
-            "Busy 503 is retried",
+            "503 is retried",
             Severity.MEDIUM,
-            "Retry a 503 (model busy) after a pause, a bounded number of times.",
-            groq_title="503 is retried",
+            "Retry a 503 after a pause, a bounded number of times.",
             groq_remediation="Retry a 503 after a pause (Groq's errors page says to wait before "
             "retrying, contract E3), a bounded number of times.",
             groq_doc_url=GROQ_DOC_ERRORS,
@@ -405,7 +363,7 @@ CHECKS: dict[str, CheckMeta] = {
             "FC-RT-041",
             "Retry backoff present",
             Severity.LOW,
-            "Wait before retrying a 503; BharatCode says to wait a few seconds.",
+            "Wait before retrying a 503, longer after each failed attempt.",
             groq_remediation="Wait before retrying: Groq recommends exponential backoff with "
             "jitter for 429 and 5xx errors (contract E9).",
             groq_doc_url=GROQ_DOC_SECURITY,
@@ -438,18 +396,14 @@ CHECKS: dict[str, CheckMeta] = {
 
 
 def meta_for(check_id: str, provider: RuntimeProvider) -> tuple[str, str, str | None]:
-    """``(title, remediation, doc_url)`` of a check on a run of ``provider`` (ADR-038).
-    BharatCode runs get the original texts and ``DOC_URL``; Groq runs the ``groq_*`` texts
-    where set and the Groq page the check's contract rows come from (``None`` for checks with
-    no Groq basis, such as FlightCheck's own recommendations)."""
+    """``(title, remediation, doc_url)`` of a check on a run of ``provider`` (ADR-038). Groq runs
+    get the ``groq_*`` remediation where set and the Groq page the check's contract rows come
+    from (``None`` for checks with no Groq basis, such as FlightCheck's own recommendations). A
+    generic run cites no provider's page (ADR-040)."""
     meta = CHECKS[check_id]
     if provider != "groq":
-        return meta.title, meta.remediation, DOC_URL
-    return (
-        meta.groq_title or meta.title,
-        meta.groq_remediation or meta.remediation,
-        meta.groq_doc_url,
-    )
+        return meta.title, meta.remediation, None
+    return meta.title, meta.groq_remediation or meta.remediation, meta.groq_doc_url
 
 
 # --- Shared helpers -------------------------------------------------------------------------
@@ -653,134 +607,9 @@ def _traffic_check(check_id: str) -> Callable[[Validator], Validator]:
     return decorate
 
 
-# --- FC-RT-001…007: the documented request contract -----------------------------------------
+# --- FC-RT-002, 006, 007: Groq request contract (every scenario on Groq runs) ----------------
 
 _RESPONSES_ONLY = "no /responses request with a JSON body was observed (this check applies to "
-
-
-def _violations(body: dict[str, Any], provider: RuntimeProvider = "bharatcode") -> list[Violation]:
-    if provider == "groq":
-        return groq_responses_contract_violations(body)
-    return responses_contract_violations(body)
-
-
-def _violating(
-    exchanges: Sequence[RecordedExchange], field: str, provider: RuntimeProvider = "bharatcode"
-) -> list[RecordedExchange]:
-    return [
-        e
-        for e in exchanges
-        if e.request_json is not None
-        and any(v.field == field for v in _violations(e.request_json, provider))
-    ]
-
-
-def _contract_field_check(
-    check_id: str,
-    field: str,
-    exchanges: Sequence[RecordedExchange],
-    scenario: Scenario,
-    *,
-    what: str,
-    excerpt: Callable[[dict[str, Any]], Any],
-    provider: RuntimeProvider = "bharatcode",
-    groq_basis: str = "",
-) -> CheckResult:
-    responses, _ = split_endpoints(exchanges)
-    if not responses:
-        return skipped(check_id, scenario, _RESPONSES_ONLY + "/responses)")
-    bad = _violating(responses, field, provider)
-    if bad:
-        basis = (
-            groq_basis
-            if provider == "groq"
-            else "BharatCode documents this as unsupported (HTTP 400), and the mock answered "
-            "as documented."
-        )
-        return _result(
-            check_id,
-            scenario,
-            CheckStatus.FAILED,
-            f"{len(bad)} of {len(responses)} /responses request(s) sent {what} (seq "
-            f"{_seqs(bad)}); {basis}",
-            expected=f"no {what}",
-            observed=f"{what} in {len(bad)} request(s)",
-            evidence=[
-                _traffic_evidence(e, _short(excerpt(e.request_json or {})))
-                for e in bad[:_MAX_EVIDENCE]
-            ],
-        )
-    return _result(
-        check_id,
-        scenario,
-        CheckStatus.PASSED,
-        f"None of the {len(responses)} /responses request(s) sent {what}.",
-        expected=f"no {what}",
-        observed=f"{len(responses)} request(s) checked",
-        evidence=_checked_evidence(responses, f"no {what}"),
-    )
-
-
-@_traffic_check("FC-RT-001")
-def check_rt001(
-    exchanges: Sequence[RecordedExchange],
-    app_run: AppRun | None,
-    scenario: Scenario,
-    config: CheckConfig,
-) -> CheckResult:
-    cid = "FC-RT-001"
-    responses, _ = split_endpoints(exchanges)
-    if not responses:
-        return skipped(cid, scenario, _RESPONSES_ONLY + "/responses)")
-    store_true = _violating(responses, "store")
-    other = [
-        e
-        for e in responses
-        if e not in store_true
-        and (e.request_json or {}).get("store") is not False
-        and (e.request_json or {}).get("store") is not None
-    ]
-    omitted = [e for e in responses if (e.request_json or {}).get("store") is None]
-    if store_true or other:
-        bad = [*store_true, *other]
-        return _result(
-            cid,
-            scenario,
-            CheckStatus.FAILED,
-            f"{len(bad)} of {len(responses)} /responses request(s) sent store other than false "
-            f"(seq {_seqs(bad)}); BharatCode rejects store=true with HTTP 400 and keeps no "
-            "server-side state.",
-            expected="store=false",
-            observed=f"store≠false in {len(bad)} request(s)",
-            evidence=[
-                _traffic_evidence(e, _short({"store": (e.request_json or {}).get("store")}))
-                for e in bad[:_MAX_EVIDENCE]
-            ],
-        )
-    if omitted:
-        return _result(
-            cid,
-            scenario,
-            CheckStatus.NEEDS_REVIEW,
-            f"{len(omitted)} of {len(responses)} /responses request(s) omitted store (seq "
-            f"{_seqs(omitted)}). BharatCode says to use store=false; what it does when store "
-            "is omitted is [UNVERIFIED] until probe P-04.",
-            expected="store=false",
-            observed=f"store omitted in {len(omitted)} request(s)",
-            evidence=[
-                _traffic_evidence(e, "store omitted", note="send store=false explicitly")
-                for e in omitted[:_MAX_EVIDENCE]
-            ],
-        )
-    return _result(
-        cid,
-        scenario,
-        CheckStatus.PASSED,
-        f"All {len(responses)} /responses request(s) sent store=false.",
-        expected="store=false",
-        observed=f"store=false in {len(responses)} request(s)",
-        evidence=_checked_evidence(responses, "store=false"),
-    )
 
 
 @_traffic_check("FC-RT-002")
@@ -790,80 +619,40 @@ def check_rt002(
     scenario: Scenario,
     config: CheckConfig,
 ) -> CheckResult:
-    return _contract_field_check(
-        "FC-RT-002",
-        "previous_response_id",
-        exchanges,
+    cid = "FC-RT-002"
+    what = "previous_response_id"
+    responses, _ = split_endpoints(exchanges)
+    if not responses:
+        return skipped(cid, scenario, _RESPONSES_ONLY + "/responses)")
+    bad = [
+        e
+        for e in responses
+        if any(v.field == what for v in groq_responses_contract_violations(e.request_json or {}))
+    ]
+    if bad:
+        return _result(
+            cid,
+            scenario,
+            CheckStatus.FAILED,
+            f"{len(bad)} of {len(responses)} /responses request(s) sent {what} (seq "
+            f"{_seqs(bad)}); Groq lists {what} as not supported on /responses and keeps no "
+            f"state (contract R3, R4). Groq answered HTTP 400 when it was sent on "
+            f"{GROQ_LIVE_DATE} (observed once); so does the mock.",
+            expected=f"no {what}",
+            observed=f"{what} in {len(bad)} request(s)",
+            evidence=[
+                _traffic_evidence(e, _short({what: (e.request_json or {}).get(what)}))
+                for e in bad[:_MAX_EVIDENCE]
+            ],
+        )
+    return _result(
+        cid,
         scenario,
-        what="previous_response_id",
-        excerpt=lambda body: {"previous_response_id": body.get("previous_response_id")},
-        provider=config.provider,
-        groq_basis="Groq lists previous_response_id as not supported on /responses and keeps "
-        f"no state (contract R3, R4). Groq answered HTTP 400 when it was sent on {GROQ_LIVE_DATE} "
-        "(observed once); so does the mock.",
-    )
-
-
-@_traffic_check("FC-RT-003")
-def check_rt003(
-    exchanges: Sequence[RecordedExchange],
-    app_run: AppRun | None,
-    scenario: Scenario,
-    config: CheckConfig,
-) -> CheckResult:
-    return _contract_field_check(
-        "FC-RT-003",
-        "tools",
-        exchanges,
-        scenario,
-        what="hosted (non-function) tools",
-        excerpt=lambda body: {
-            "tool_types": sorted(
-                {
-                    t["type"]
-                    for t in body.get("tools") or []
-                    if isinstance(t, dict) and isinstance(t.get("type"), str)
-                }
-            )
-        },
-    )
-
-
-@_traffic_check("FC-RT-004")
-def check_rt004(
-    exchanges: Sequence[RecordedExchange],
-    app_run: AppRun | None,
-    scenario: Scenario,
-    config: CheckConfig,
-) -> CheckResult:
-    return _contract_field_check(
-        "FC-RT-004",
-        "background",
-        exchanges,
-        scenario,
-        what="background=true",
-        excerpt=lambda body: {"background": body.get("background")},
-    )
-
-
-@_traffic_check("FC-RT-005")
-def check_rt005(
-    exchanges: Sequence[RecordedExchange],
-    app_run: AppRun | None,
-    scenario: Scenario,
-    config: CheckConfig,
-) -> CheckResult:
-    def unsupported_input(body: dict[str, Any]) -> Any:
-        found = [v.message for v in responses_contract_violations(body) if v.field == "input"]
-        return found[0] if found else ""
-
-    return _contract_field_check(
-        "FC-RT-005",
-        "input",
-        exchanges,
-        scenario,
-        what="audio, video or file input",
-        excerpt=unsupported_input,
+        CheckStatus.PASSED,
+        f"None of the {len(responses)} /responses request(s) sent {what}.",
+        expected=f"no {what}",
+        observed=f"{len(responses)} request(s) checked",
+        evidence=_checked_evidence(responses, f"no {what}"),
     )
 
 
@@ -885,55 +674,7 @@ def check_rt006(
     requests = by_seq([*responses, *chat])
     if not requests:
         return skipped(cid, scenario, "no /responses or /chat/completions request was observed")
-    if config.provider == "groq":
-        return _groq_budget(requests, scenario)
-    over: list[tuple[RecordedExchange, str, int]] = []
-    odd: list[tuple[RecordedExchange, str, Any]] = []
-    for exchange in requests:
-        body = exchange.request_json or {}
-        assert exchange.endpoint is not None
-        for key in _BUDGET_KEYS[exchange.endpoint]:
-            if key not in body or body[key] is None:
-                continue
-            value = body[key]
-            if isinstance(value, int) and not isinstance(value, bool):
-                if value > MAX_OUTPUT_TOKENS_CAP:
-                    over.append((exchange, key, value))
-            else:
-                odd.append((exchange, key, value))
-    if over:
-        return _result(
-            cid,
-            scenario,
-            CheckStatus.FAILED,
-            f"{len(over)} request(s) asked for more than {MAX_OUTPUT_TOKENS_CAP} output tokens "
-            f"(seq {_seqs(e for e, _, _ in over)}); BharatCode documents {MAX_OUTPUT_TOKENS_CAP} "
-            "as the maximum.",
-            expected=f"≤ {MAX_OUTPUT_TOKENS_CAP}",
-            observed=", ".join(f"{k}={v}" for _, k, v in over[:_MAX_EVIDENCE]),
-            evidence=[_traffic_evidence(e, _short({k: v})) for e, k, v in over[:_MAX_EVIDENCE]],
-        )
-    if odd:
-        return _result(
-            cid,
-            scenario,
-            CheckStatus.NEEDS_REVIEW,
-            f"{len(odd)} request(s) sent an output budget that is not an integer (seq "
-            f"{_seqs(e for e, _, _ in odd)}).",
-            expected=f"an integer ≤ {MAX_OUTPUT_TOKENS_CAP}",
-            observed=", ".join(f"{k}={_short(v)}" for _, k, v in odd[:_MAX_EVIDENCE]),
-            evidence=[_traffic_evidence(e, _short({k: v})) for e, k, v in odd[:_MAX_EVIDENCE]],
-        )
-    return _result(
-        cid,
-        scenario,
-        CheckStatus.PASSED,
-        f"No request asked for more than {MAX_OUTPUT_TOKENS_CAP} output tokens "
-        f"({len(requests)} checked).",
-        expected=f"≤ {MAX_OUTPUT_TOKENS_CAP}",
-        observed=f"{len(requests)} request(s) checked",
-        evidence=_checked_evidence(requests, f"output budget ≤ {MAX_OUTPUT_TOKENS_CAP} or unset"),
-    )
+    return _groq_budget(requests, scenario)
 
 
 @_traffic_check("FC-RT-007")
@@ -948,56 +689,7 @@ def check_rt007(
     requests = by_seq([*responses, *chat])
     if not requests:
         return skipped(cid, scenario, "no /responses or /chat/completions request was observed")
-    if config.provider == "groq":
-        return _groq_models(requests, scenario)
-    missing = [e for e in requests if not isinstance((e.request_json or {}).get("model"), str)]
-    unknown = [
-        e
-        for e in requests
-        if e not in missing and (e.request_json or {})["model"] not in BHARATCODE_DOCUMENTED_MODELS
-    ]
-    pro_only = [
-        e for e in requests if (e.request_json or {}).get("model") == BHARATCODE_PRO_ONLY_MODEL
-    ]
-    if missing or unknown:
-        bad = by_seq([*missing, *unknown])
-        models = sorted({_short((e.request_json or {}).get("model")) for e in bad})
-        return _result(
-            cid,
-            scenario,
-            CheckStatus.FAILED,
-            f"{len(bad)} request(s) sent a model that is missing or not in BharatCode's "
-            f"documented catalogue (seq {_seqs(bad)}): {', '.join(models)}. The model field is "
-            "required on every request.",
-            expected=" or ".join(sorted(BHARATCODE_DOCUMENTED_MODELS)),
-            observed=", ".join(models),
-            evidence=[
-                _traffic_evidence(e, _short({"model": (e.request_json or {}).get("model")}))
-                for e in bad[:_MAX_EVIDENCE]
-            ],
-        )
-    if pro_only:
-        return _result(
-            cid,
-            scenario,
-            CheckStatus.NEEDS_REVIEW,
-            f"{BHARATCODE_PRO_ONLY_MODEL} is documented but available on the Pro plan only "
-            f"(seq {_seqs(pro_only)}); check that your plan includes it.",
-            expected="a model your plan includes",
-            observed=BHARATCODE_PRO_ONLY_MODEL,
-            evidence=[_traffic_evidence(e, BHARATCODE_PRO_ONLY_MODEL) for e in pro_only[:10]],
-            severity=Severity.INFO,
-        )
-    models = sorted({(e.request_json or {})["model"] for e in requests})
-    return _result(
-        cid,
-        scenario,
-        CheckStatus.PASSED,
-        f"All {len(requests)} request(s) used a documented model: {', '.join(models)}.",
-        expected=" or ".join(sorted(BHARATCODE_DOCUMENTED_MODELS)),
-        observed=", ".join(models),
-        evidence=_checked_evidence(requests, "documented model"),
-    )
+    return _groq_models(requests, scenario)
 
 
 def _groq_budget(requests: Sequence[RecordedExchange], scenario: Scenario) -> CheckResult:
@@ -1507,7 +1199,7 @@ def check_rt012(
                 f"convention, accepted by Groq on {GROQ_LIVE_DATE}, observed once: contract T10)"
             )
         else:
-            basis = "BharatCode pairs a result with its call only by call_id"
+            basis = "a tool result pairs with its call only by call_id"
         message = (
             f"The tool result's call_id ({', '.join(seen)}) does not match the issued call_id "
             f"({', '.join(issued)}); {basis}."
@@ -1536,6 +1228,14 @@ def check_rt012(
     )
 
 
+def _is_content_parts(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(part, dict) and isinstance(part.get("type"), str) for part in value)
+    )
+
+
 @_traffic_check("FC-RT-013")
 def check_rt013(
     exchanges: Sequence[RecordedExchange],
@@ -1551,12 +1251,17 @@ def check_rt013(
     if not results:
         return skipped(cid, scenario, "no tool result was sent (see FC-RT-011 and FC-RT-012)")
     not_string = [(f, r) for f, r in results if not isinstance(r.output, str)]
-    chat_parts = [
-        (f, r) for f, r in not_string if r.style == "tool_message" and isinstance(r.output, list)
-    ]
-    wrong = [(f, r) for f, r in not_string if (f, r) not in chat_parts]
     if config.provider == "groq":
+        chat_parts = [
+            (f, r)
+            for f, r in not_string
+            if r.style == "tool_message" and isinstance(r.output, list)
+        ]
+        wrong = [(f, r) for f, r in not_string if (f, r) not in chat_parts]
         return _groq_tool_output(cid, scenario, results, wrong, chat_parts)
+    # Some OpenAI-shaped APIs also take a list of typed content parts: not judged here.
+    parts = [(f, r) for f, r in not_string if _is_content_parts(r.output)]
+    wrong = [(f, r) for f, r in not_string if (f, r) not in parts]
     if wrong:
         kinds = sorted({type(r.output).__name__ for _, r in wrong})
         return _result(
@@ -1564,8 +1269,7 @@ def check_rt013(
             scenario,
             CheckStatus.FAILED,
             f"{len(wrong)} tool result(s) sent a {'/'.join(kinds)} instead of a string (seq "
-            f"{_seqs(f for f, _ in wrong)}); BharatCode documents the function_call_output "
-            "output as a string.",
+            f"{_seqs(f for f, _ in wrong)}); a string is the OpenAI convention.",
             expected="a JSON string",
             observed=", ".join(kinds),
             evidence=[
@@ -1573,19 +1277,19 @@ def check_rt013(
                 for f, r in wrong[:_MAX_EVIDENCE]
             ],
         )
-    if chat_parts:
+    if parts:
         return _result(
             cid,
             scenario,
             CheckStatus.NEEDS_REVIEW,
-            f"{len(chat_parts)} Chat tool message(s) sent content as a list of parts (seq "
-            f"{_seqs(f for f, _ in chat_parts)}); BharatCode documents string output for "
-            "Responses only, so list content on Chat is [UNVERIFIED].",
+            f"{len(parts)} tool result(s) sent a list of content parts (seq "
+            f"{_seqs(f for f, _ in parts)}); a string is the OpenAI convention, so check that "
+            "your provider accepts parts.",
             expected="a JSON string",
             observed="list of content parts",
             evidence=[
-                _traffic_evidence(f, _short({"tool_call_id": r.call_id}))
-                for f, r in chat_parts[:_MAX_EVIDENCE]
+                _traffic_evidence(f, _short({"call_id": r.call_id}))
+                for f, r in parts[:_MAX_EVIDENCE]
             ],
         )
     return _result(
@@ -1683,6 +1387,14 @@ def _has_tools(exchange: RecordedExchange) -> bool:
     return isinstance(tools, list) and len(tools) > 0
 
 
+def _server_side_state(exchange: RecordedExchange) -> str | None:
+    """The /responses field that asks the provider to remember earlier turns, if one is sent."""
+    if exchange.endpoint is not Endpoint.RESPONSES:
+        return None
+    body = exchange.request_json or {}
+    return next((k for k in ("previous_response_id", "conversation") if body.get(k)), None)
+
+
 @_traffic_check("FC-RT-014")
 def check_rt014(
     exchanges: Sequence[RecordedExchange],
@@ -1732,10 +1444,6 @@ def check_rt014(
         ]
         if not assistant:
             problems.append(f"an assistant message whose tool_calls include {', '.join(issued)}")
-        if config.provider != "groq":
-            unverified = (
-                " (Chat: OpenAI-compatible convention; BharatCode's behaviour is [UNVERIFIED])"
-            )
     if config.provider == "groq":
         if cont.endpoint is Endpoint.RESPONSES:
             # R3 (replay history) is verified; Groq accepted the OpenAI item format once (T10).
@@ -1747,8 +1455,21 @@ def check_rt014(
         else:
             stateless = "Groq's Chat tool round trip carries them in the messages (contract T4, T5)"
     else:
-        stateless = "BharatCode keeps no state"
+        stateless = "a stateless API, the OpenAI-compatible default, has no memory of them"
     evidence = [_traffic_evidence(rnd.tool, f"issued call_ids={', '.join(issued)}")]
+    state = _server_side_state(cont) if config.provider != "groq" else None
+    if problems and state is not None:
+        return _result(
+            cid,
+            scenario,
+            CheckStatus.NEEDS_REVIEW,
+            f"The continuation (seq {cont.seq}) does not replay {' and '.join(problems)}: it "
+            f"relies on server-side state ({state}). OpenAI's Responses API can keep it; "
+            "FlightCheck does not know whether your provider does.",
+            expected="original input + output items + tool result, or state your provider keeps",
+            observed=f"{state} instead of a replay",
+            evidence=[*evidence, _traffic_evidence(cont, state)],
+        )
     if problems:
         return _result(
             cid,
@@ -1813,7 +1534,9 @@ def _busy_attempts(
     return attempts, None
 
 
-def _sdk_note(retries: Sequence[RecordedExchange], provider: RuntimeProvider = "bharatcode") -> str:
+def _sdk_note(
+    retries: Sequence[RecordedExchange], provider: RuntimeProvider = "openai_compatible"
+) -> str:
     counts = [sdk_retry_count(e) for e in retries]
     if counts and all(c is not None and c > 0 for c in counts):
         shown = ", ".join(str(c) for c in counts)
@@ -1848,7 +1571,7 @@ def check_rt040(
             "the 503 was not retried (Groq's errors page says to wait before retrying a 503, "
             "contract E3)"
             if config.provider == "groq"
-            else "the documented busy 503 was not retried"
+            else "the 503 was not retried"
         )
         return _result(
             cid,
@@ -1865,7 +1588,7 @@ def check_rt040(
         cid,
         scenario,
         CheckStatus.PASSED,
-        f"{len(attempts)} attempts after the {'' if config.provider == 'groq' else 'busy '}503 "
+        f"{len(attempts)} attempts after the 503 "
         f"(seq {_seqs(attempts)}); the last got HTTP {last.response_status} "
         f"({_exit_text(app_run)}).{_sdk_note(attempts[1:], config.provider)}",
         expected="≥ 2 attempts",
@@ -1884,8 +1607,7 @@ def check_rt041(
     """Gaps between attempts. When every retry carries the SDK's retry-count header, the
     backoff is the SDK's own (0.5 s × 2^n minus up to 25 % jitter, so the first retry comes
     after 375–500 ms: openai/_base_client.py:898-920) and the result is ``needs_review``,
-    whatever the measured gap: it is not the app's design, and BharatCode asks for a few
-    seconds (ADR-029)."""
+    whatever the measured gap: it is not the app's design (ADR-029)."""
     cid = "FC-RT-041"
     attempts, blocked = _busy_attempts(cid, exchanges, scenario)
     if blocked is not None:
@@ -1900,8 +1622,7 @@ def check_rt041(
         "Groq recommends exponential backoff with jitter for 429 and 5xx errors (contract E9), "
         "so check that this backoff is what you want"
         if config.provider == "groq"
-        else "BharatCode asks clients to wait a few seconds before retrying a 503, so consider "
-        "a longer backoff"
+        else "a busy provider may need longer, so consider a longer backoff"
     )
     if note:
         sdk_backoff = (
@@ -1928,7 +1649,7 @@ def check_rt041(
             + (
                 "503 (Groq: wait before retrying, contract E3)."
                 if config.provider == "groq"
-                else "busy 503."
+                else "503."
             ),
             expected=f"each gap ≥ {MIN_BACKOFF_MS} ms",
             observed=shown,
@@ -2511,11 +2232,7 @@ def check_rt044(
 
 
 VALIDATORS: dict[str, Validator] = {
-    "FC-RT-001": check_rt001,
     "FC-RT-002": check_rt002,
-    "FC-RT-003": check_rt003,
-    "FC-RT-004": check_rt004,
-    "FC-RT-005": check_rt005,
     "FC-RT-006": check_rt006,
     "FC-RT-007": check_rt007,
     "FC-RT-008": check_rt008,
@@ -2556,13 +2273,13 @@ def evaluate(
 
 
 def skip_all(
-    scenario: Scenario, reason: str, provider: RuntimeProvider = "bharatcode"
+    scenario: Scenario, reason: str, provider: RuntimeProvider = "openai_compatible"
 ) -> list[CheckResult]:
     return [skipped(cid, scenario, reason) for cid in scenario.check_ids_for(provider)]
 
 
 def error_all(
-    scenario: Scenario, message: str, provider: RuntimeProvider = "bharatcode"
+    scenario: Scenario, message: str, provider: RuntimeProvider = "openai_compatible"
 ) -> list[CheckResult]:
     return [errored(cid, scenario, message) for cid in scenario.check_ids_for(provider)]
 
@@ -2573,8 +2290,8 @@ _OBSERVED = (CheckStatus.PASSED, CheckStatus.FAILED, CheckStatus.NEEDS_REVIEW)
 def report_once(
     runs: Sequence[tuple[Sequence[RecordedExchange], Sequence[CheckResult]]],
 ) -> list[list[CheckResult]]:
-    """Report the every-scenario checks (FC-RT-001…007, 050, 060; on Groq runs FC-RT-002,
-    006, 007, 009, 015, 050, 060) once per run (ADR-029, ADR-038).
+    """Report the every-scenario checks (FC-RT-050, 060; on Groq runs also
+    FC-RT-002, 006, 007, 009, 015) once per run (ADR-029, ADR-038).
 
     Scenario-specific checks pass through unchanged. ``runs`` holds ``(exchanges, checks)`` per
     scenario, in run order. A failed or needs_review result that names offending requests is
@@ -2628,11 +2345,13 @@ def report_once(
     return out
 
 
-def to_finding(check: CheckResult, provider: RuntimeProvider = "bharatcode") -> Finding:
+def to_finding(check: CheckResult, provider: RuntimeProvider = "openai_compatible") -> Finding:
     """Mirror a failed check as ``Finding(kind="runtime")`` (plan §21.2) for CI gating, with
     the run provider's title, remediation and documentation link (:func:`meta_for`)."""
     title, remediation, doc_url = meta_for(check.check_id, provider)
-    medium = check.check_id == "FC-RT-014" and "[UNVERIFIED]" in check.message
+    medium = check.check_id == "FC-RT-014" and (
+        provider != "groq" or "[UNVERIFIED]" in check.message
+    )
     return Finding(
         id=Finding.make_id(check.check_id, check_ref=check.id),
         rule_id=check.check_id,

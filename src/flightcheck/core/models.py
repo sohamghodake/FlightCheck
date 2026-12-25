@@ -227,12 +227,15 @@ class ScenarioResult(_Model):
 
 
 class ProviderDetection(_Model):
+    """``bharatcode`` is never produced any more (ADR-040): it stays so that reports written
+    before phase G6 can still be read."""
+
     provider: Literal[
         "bharatcode", "groq", "openai", "openai_compatible_unknown", "openai_or_env", "unknown"
     ]
     confidence: Confidence
     location: Location
-    signals: list[str]  # e.g. ["base_url literal contains bharatcode.ai"]
+    signals: list[str]  # e.g. ["base_url literal contains api.groq.com"]
 
 
 class Diagnostic(_Model):
@@ -348,7 +351,7 @@ class AISuggestion(_Model):
     finding_ids: list[str]  # Finding.id or CheckResult.id of every instance in the group
     remediation: str  # deterministic text (rule catalogue); "" when none is known
     explanation: AIExplanation | None
-    backend: Literal["none", "fake", "bharatcode", "groq"]  # groq: G5, additive (ADR-039)
+    backend: Literal["none", "fake", "bharatcode", "groq"]  # bharatcode: old reports only (ADR-040)
     model: str | None
     request_id: str | None
     structured_output: Literal["json_schema", "prompt_only", "n/a"]
@@ -385,7 +388,7 @@ class ScanRequest(_Model):
     """Input to ``orchestrator.run_scan``. Not part of the report schema."""
 
     root: Path
-    provider_override: str | None = None  # "bharatcode" | "groq" | "openai_compatible" | None
+    provider_override: str | None = None  # "groq" | "openai_compatible" | None
     rule_ids: list[str] | None = None
     min_severity: Severity = Severity.INFO
 

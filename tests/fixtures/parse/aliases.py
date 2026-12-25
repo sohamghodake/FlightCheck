@@ -1,7 +1,7 @@
 import openai as oa
 
-client = oa.OpenAI(base_url="https://bharatcode.ai/api/model/v1", timeout=30, max_retries=2)
+client = oa.OpenAI(base_url="https://api.groq.com/openai/v1", timeout=30, max_retries=2)
 
 
 def ask(question):
-    return client.responses.create(model="qwen-3.8-27b", input=question, store=False)
+    return client.responses.create(model="openai/gpt-oss-20b", input=question, store=False)

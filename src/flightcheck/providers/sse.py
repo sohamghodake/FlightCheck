@@ -1,12 +1,11 @@
-"""Server-sent events: a small parser and the BharatCode stream mappings (plan §14.6).
+"""Server-sent events: a small parser and the stream mappings (plan §14.6).
 
 Parsing follows the WHATWG SSE rules: lines end at CRLF, LF or CR; a line starting with ``:``
 is a comment; ``field: value`` lines (one leading space stripped); ``data`` lines join with
 ``\\n``; a blank line dispatches; an event with no ``data`` is not dispatched; an unterminated
 event at end of stream is discarded.
 
-Comments become ``keepalive`` events whatever their text: BharatCode documents queue keepalive
-comments that are not model output ([VERIFIED]); their exact text is [UNVERIFIED].
+Comments become ``keepalive`` events whatever their text: they are never model output.
 
 :func:`iter_sse_lines` splits decoded text on the three SSE line endings only. httpx2's
 ``Response.iter_lines()`` also works with :func:`parse_sse`, but it uses ``str.splitlines``,
@@ -141,8 +140,8 @@ def _synthetic_failed(reason: str, **extra: Any) -> StreamEvent:
 
 # --- Responses ------------------------------------------------------------------------------
 
-# Event names are [VERIFIED] (BHARATCODE_CONTRACT.md §15.1); payload fields follow OpenAI's
-# Responses event shapes and are [UNVERIFIED] for BharatCode (ADR-015).
+# Event names and payloads follow OpenAI's Responses events (ADR-015). Groq documents neither;
+# one live stream used these names (GROQ_CONTRACT.md R15, observed once).
 _RESPONSES_TERMINAL = {
     "response.completed": "completed",
     "response.incomplete": "incomplete",
@@ -179,8 +178,7 @@ def responses_events(messages: Iterable[SSEMessage]) -> Iterator[StreamEvent]:
 
 # --- Chat Completions -----------------------------------------------------------------------
 
-# The whole Chat stream format (data: {chunk} lines, data: [DONE]) is [UNVERIFIED] for
-# BharatCode: not documented; OpenAI's convention is followed (ADR-015).
+# ``data: {chunk}`` lines ending with ``data: [DONE]`` (GROQ_CONTRACT.md ST1).
 _CHAT_FINISH = {"stop": "completed", "tool_calls": "completed", "length": "incomplete"}
 
 

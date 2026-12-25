@@ -7,17 +7,18 @@ import logging
 
 import httpx2
 import pytest
-from provider_bridge import make_adapter, make_config, mock_transport, raw_transport, steps
+from provider_bridge import make_adapter, mock_transport, raw_transport, steps
 
 from flightcheck.core.errors import PROVIDER_MESSAGE_LIMIT, ErrorKind, ProviderError
 from flightcheck.core.redact import clear_registered_secrets, register_secret
 from flightcheck.mock.faults import MockAction as A
 from flightcheck.providers.base import ChatRequest, ResponsesRequest
-from flightcheck.providers.http import error_from_response, error_from_transport, kind_for_status
+from flightcheck.providers.groq import groq_error_from_response
+from flightcheck.providers.http import error_from_transport, kind_for_status
 
-REQ = ResponsesRequest(model="qwen-3.8-27b", input="hi")
-CHAT = ChatRequest(model="qwen-3.8-27b", messages=[{"role": "user", "content": "hi"}])
-LIVE_KEY = "bc_live_" + "Pl4ntedAdapterKey0042"
+REQ = ResponsesRequest(model="openai/gpt-oss-20b", input="hi")
+CHAT = ChatRequest(model="openai/gpt-oss-20b", messages=[{"role": "user", "content": "hi"}])
+LIVE_KEY = "gsk_" + "Pl4ntedAdapterKey0042"
 
 
 @pytest.fixture(autouse=True)
@@ -51,55 +52,14 @@ def test_kind_for_status(status: int, kind: ErrorKind) -> None:
     assert kind_for_status(status) is kind
 
 
-@pytest.mark.parametrize(
-    ("status", "retryable"), [(503, True), (429, True), (500, False), (400, False), (401, False)]
-)
-def test_only_busy_and_rate_limit_answers_are_retryable(status: int, retryable: bool) -> None:
-    error = error_from_response(status, httpx2.Headers(), "{}")
-    assert error.retryable is retryable and error.http_status == status
-
-
-def test_body_hints_do_not_override_status_except_model_not_in_plan() -> None:
-    # A busy-looking code on a 400 stays a 400.
-    body = json.dumps({"error": {"message": "x", "code": "server_busy"}})
-    assert error_from_response(400, httpx2.Headers(), body).kind is ErrorKind.BAD_REQUEST
-
-
-@pytest.mark.parametrize("status", [400, 403, 404, 422, 500])
-def test_model_not_in_plan_is_forbidden_whatever_the_status(status: int) -> None:
-    body = json.dumps(
-        {"error": {"message": "Your plan does not include it", "code": "model_not_in_plan"}}
-    )
-    error = error_from_response(status, httpx2.Headers(), body)
-    assert error.kind is ErrorKind.FORBIDDEN
-    assert error.http_status == status and not error.retryable
-    assert "model_not_in_plan" in error.message
-
-
-def test_model_not_in_plan_in_plain_text_body() -> None:
-    error = error_from_response(400, httpx2.Headers(), "refused: model_not_in_plan")
-    assert error.kind is ErrorKind.FORBIDDEN
-
-
-def test_model_not_in_plan_through_the_adapter() -> None:
-    bridge = mock_transport(
-        steps((A.HTTP_ERROR, {"status": 403, "code": "model_not_in_plan", "message": "Pro only"}))
-    )
-    adapter, sleeps = make_adapter(bridge.transport)
-    with pytest.raises(ProviderError) as info:
-        adapter.create_response(REQ.model_copy(update={"model": "deepseek-v4.1-flash"}))
-    assert info.value.kind is ErrorKind.FORBIDDEN and sleeps == []
-    assert "Pro only" in info.value.message and info.value.request_id == "fc_mock_1"
-
-
 def test_error_message_names_status_code_and_request_id() -> None:
     headers = httpx2.Headers({"x-request-id": "req_123"})
     body = json.dumps(
         {"error": {"message": "store=true is not supported", "code": "unsupported_parameter"}}
     )
-    error = error_from_response(400, headers, body, provider="bharatcode")
+    error = groq_error_from_response(400, headers, body)
     assert error.message == (
-        "bharatcode answered HTTP 400 (bad_request) [unsupported_parameter]: "
+        "groq answered HTTP 400 (bad_request) [unsupported_parameter]: "
         "store=true is not supported (x-request-id: req_123)"
     )
     assert error.request_id == "req_123"
@@ -111,18 +71,18 @@ def test_error_message_names_status_code_and_request_id() -> None:
         ("", "(empty body)"),
         ("<html>Bad Gateway</html>", "<html>Bad Gateway</html>"),
         ('{"error": "plain string"}', "plain string"),
-        ('{"message": "top-level message"}', "top-level message"),
+        ('{"message": "top-level message"}', "top-level message"),  # shown as the raw body
         ("[1, 2]", "[1, 2]"),
     ],
 )
 def test_error_bodies_of_other_shapes(body: str, expected: str) -> None:
-    error = error_from_response(502, httpx2.Headers(), body)
+    error = groq_error_from_response(502, httpx2.Headers(), body)
     assert expected in error.message
     assert "x-request-id" not in error.message and error.request_id is None
 
 
 def test_error_message_is_truncated() -> None:
-    error = error_from_response(500, httpx2.Headers(), "x" * 5000)
+    error = groq_error_from_response(500, httpx2.Headers(), "x" * 5000)
     assert len(error.message) == PROVIDER_MESSAGE_LIMIT and error.message.endswith("…")
 
 
@@ -142,7 +102,7 @@ def test_error_message_is_truncated() -> None:
     ],
 )
 def test_error_from_transport(exc: Exception, kind: ErrorKind, retryable: bool) -> None:
-    error = error_from_transport(exc, provider="bharatcode")
+    error = error_from_transport(exc, provider="groq")
     assert error.kind is kind and error.retryable is retryable
     assert type(exc).__name__ in error.message
     assert str(exc) not in error.message  # exception text can carry the URL
@@ -290,7 +250,7 @@ def test_unserialisable_payload_is_a_provider_error() -> None:
 
 
 def test_missing_request_id_is_none_everywhere() -> None:
-    body = {"status": "completed", "model": "qwen-3.8-27b", "output": []}
+    body = {"status": "completed", "model": "openai/gpt-oss-20b", "output": []}
     transport, _ = raw_transport(body=json.dumps(body).encode())
     adapter, _ = make_adapter(transport)
     assert adapter.create_response(REQ).request_id is None
@@ -301,14 +261,22 @@ def test_missing_request_id_is_none_everywhere() -> None:
     assert info.value.request_id is None and "x-request-id" not in info.value.message
 
 
-def test_request_id_captured_on_success_and_error() -> None:
-    bridge = mock_transport(steps(A.OK_TEXT, (A.HTTP_ERROR, {"status": 400})))
-    adapter, _ = make_adapter(bridge.transport)
-    assert adapter.create_response(REQ).request_id == "fc_mock_1"
+def test_request_id_header_captured_on_retries_success_and_error() -> None:
+    answers = [(503, {}), (200, {"status": "completed", "output": []}), (400, {})]
+    seen: list[int] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        status, body = answers[len(seen)]
+        seen.append(status)
+        return httpx2.Response(status, json=body, headers={"x-request-id": f"rid-{len(seen)}"})
+
+    adapter, _ = make_adapter(httpx2.MockTransport(handler))
+    result = adapter.create_response(REQ)
+    assert result.request_id == "rid-2"
+    assert result.raw["_flightcheck_attempts"][0]["request_id"] == "rid-1"
     with pytest.raises(ProviderError) as info:
         adapter.create_response(REQ)
-    assert info.value.request_id == "fc_mock_2"
-    assert "(x-request-id: fc_mock_2)" in info.value.message
+    assert info.value.request_id == "rid-3" and "(x-request-id: rid-3)" in info.value.message
 
 
 # --- Secrets ------------------------------------------------------------------------------
@@ -370,8 +338,10 @@ def test_planted_key_in_success_logs_is_absent(caplog: pytest.LogCaptureFixture)
 
 def test_planted_key_without_registration_is_still_redacted() -> None:
     echo = f"key {LIVE_KEY} unknown"
-    error = error_from_response(401, httpx2.Headers(), json.dumps({"error": {"message": echo}}))
-    assert LIVE_KEY not in error.message and "bc_live_…[REDACTED]" in error.message
+    error = groq_error_from_response(
+        401, httpx2.Headers(), json.dumps({"error": {"message": echo}})
+    )
+    assert LIVE_KEY not in error.message and "gsk_…[REDACTED]" in error.message
 
 
 def test_planted_key_in_a_stream_failure_is_redacted(caplog: pytest.LogCaptureFixture) -> None:
@@ -401,17 +371,6 @@ def test_planted_key_is_redacted_from_normalised_raw_body(caplog: pytest.LogCapt
     assert LIVE_KEY not in result.model_dump_json()
 
 
-def test_missing_key_is_a_config_error_after_the_network_check() -> None:
-    from flightcheck.core.errors import ConfigError
-    from flightcheck.providers.bharatcode import BharatCodeAdapter
-
-    transport, _ = raw_transport()
-    with pytest.raises(ConfigError, match="BHARATCODE_API_KEY"):
-        BharatCodeAdapter(make_config(api_key=None), transport=transport)
-    with pytest.raises(ConfigError):
-        BharatCodeAdapter(make_config(api_key="   "), transport=transport)
-
-
 # --- Every adapter error is a ProviderError --------------------------------------------------
 
 
@@ -437,7 +396,7 @@ def test_transport_failures_surface_as_provider_errors(exc: Exception, operation
         "chat": lambda: adapter.create_chat_completion(CHAT),
         "stream": lambda: list(adapter.stream_response(REQ)),
         "chat_stream": lambda: list(adapter.stream_chat_completion(CHAT)),
-        "raw": lambda: adapter.raw_post("responses", {"model": "qwen-3.8-27b", "input": "x"}),
+        "raw": lambda: adapter.raw_request("GET", "models"),
     }
     with pytest.raises(ProviderError):
         calls[operation]()

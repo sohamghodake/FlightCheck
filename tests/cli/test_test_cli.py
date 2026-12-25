@@ -20,9 +20,9 @@ from flightcheck.runtime import harness
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 APPS = REPO_ROOT / "tests" / "fixtures" / "apps"
-PAIRING = APPS / "bc_bad_tool_pairing"
-GOOD = APPS / "bc_good_responses_tools"
-PLANTED_KEY = "bc-planted-cli-secret-7f3a9c2e1d"
+PAIRING = APPS / "groq_bad_tool_pairing"
+GOOD = APPS / "groq_good_responses_tools"
+PLANTED_KEY = "planted-cli-secret-7f3a9c2e1d"
 runner = CliRunner()
 
 
@@ -30,7 +30,7 @@ def _env() -> dict[str, str]:
     """`python` in the fixture commands must resolve to this venv (run_test uses os.environ)."""
     return {
         "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}",
-        "BHARATCODE_API_KEY": PLANTED_KEY,
+        "GROQ_API_KEY": PLANTED_KEY,
         "COLUMNS": "120",
     }
 
@@ -120,7 +120,7 @@ def test_acceptance_tool_pairing_prints_failed_rt012_and_exits_1(tmp_path: Path)
     assert (
         "Your code will run" in panel and "python main.py 'What is the weather in Delhi?'" in panel
     )
-    assert "bc_bad_tool_pairing" in panel and "S01 Baseline" in panel and "S06 Stream" in panel
+    assert "groq_bad_tool_pairing" in panel and "S01 Baseline" in panel and "S06 Stream" in panel
     assert "NOT run" not in panel
     out = result.stdout
     assert "FlightCheck 0.1.0 · test" in out and " Scenarios" in out
@@ -132,7 +132,8 @@ def test_acceptance_tool_pairing_prints_failed_rt012_and_exits_1(tmp_path: Path)
     assert PLANTED_KEY not in result.output and PLANTED_KEY not in report_text
     report = read_report(tmp_path / REPORT_FILENAME)
     assert report.metadata.command == "test"
-    assert [s.scenario_id for s in report.scenarios] == ["S01", "S02", "S03", "S04", "S05", "S06"]
+    ids = [s.scenario_id for s in report.scenarios]
+    assert ids == ["S01", "S02", "S03", "S04", "S05", "S06", "S11"]
     assert "S04:FC-RT-012" in {f.check_ref for f in report.findings}
 
 
@@ -185,7 +186,7 @@ def test_needs_review_never_fails_the_run(tmp_path: Path) -> None:
 def test_html_formats_write_the_html_report(tmp_path: Path, no_execution: None, fmt: str) -> None:
     """Phase 9 (ADR-032): the pre-flight refuses this app, so nothing runs, but the report
     (all checks skipped) is still written as JSON and HTML."""
-    root = APPS / "bc_bad_hardcoded_base_url"
+    root = APPS / "groq_bad_hardcoded_base_url"
     result = _test(
         str(root), "--allow-exec", "--scenario", "S01", "--format", fmt, "--output", str(tmp_path)
     )
@@ -206,7 +207,7 @@ def test_html_formats_write_the_html_report(tmp_path: Path, no_execution: None, 
 def test_hardcoded_base_url_shows_the_panel_but_never_runs(
     tmp_path: Path, no_execution: None
 ) -> None:
-    root = APPS / "bc_bad_hardcoded_base_url"
+    root = APPS / "groq_bad_hardcoded_base_url"
     result = _test(str(root), "--allow-exec", "--scenario", "S01", "--output", str(tmp_path))
     assert result.exit_code in (0, 1), result.output
     assert "Execution warning" in result.stderr and "will NOT run" in result.stderr

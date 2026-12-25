@@ -74,7 +74,7 @@ def planted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def _groups(payload: dict) -> list:
-    return json.loads(payload["input"])["groups"]
+    return json.loads(payload["messages"][1]["content"])["groups"]
 
 
 def _assert_clean(text: str) -> None:
@@ -84,7 +84,7 @@ def _assert_clean(text: str) -> None:
 
 def test_planted_secrets_never_reach_the_serialised_request_payload(planted):
     root, rep = planted
-    svc = service(config(root, llm="bharatcode", context="snippets"))
+    svc = service(config(root, llm="groq", context="snippets"))
     plan = svc.prepare(rep, ExplainOptions(repo=root))
     assert plan.selection.files == ["app/chat.py"]  # the snippet really was included
     snippets = [i.snippet for g in plan.selection.groups for i in g.instances if i.snippet]
@@ -108,7 +108,7 @@ def test_planted_secrets_never_reach_the_wire_or_the_explained_report(planted):
     fid = rep.findings[0].id
     leak = batch_json(explanation("FC-SEC-001", [fid], summary=f"echo {BC_LIVE} {ENV_VALUE}"))
     bridge = mock_transport(steps(ok_text(leak)))
-    svc = service(config(root, llm="bharatcode", context="snippets"), bridge.transport)
+    svc = service(config(root, llm="groq", context="snippets"), bridge.transport)
     out = svc.explain(rep, ExplainOptions(repo=root, consent=lambda _i: True))
     (request,) = bridge.requests
     _assert_clean(request.content.decode("utf-8"))

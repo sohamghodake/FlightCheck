@@ -1,9 +1,9 @@
 """Groq contract rules FC-GQ-001…019 (docs/GROQ_CONTRACT.md §4.4, phase G3, ADR-037).
 
 Every rule cites a row of docs/GROQ_CONTRACT.md (read 18 Nov 2026) in its comment and message.
-Only literal values are inspected (``tools`` also one hop, as FC-BC-003); ``Unknown`` values
+Only literal values are inspected (``tools`` also one hop); ``Unknown`` values
 never produce a contract violation, except that a parameter Groq documents as unsupported is
-flagged at lower confidence when its value is not a literal (the FC-BC-002 precedent). An HTTP
+flagged at lower confidence when its value is not a literal. An HTTP
 status is claimed only where the contract states it (rows C2, C4, M4, S8, T3) or the live check
 of ``GROQ_LIVE_DATE`` showed it, and then the message says "observed once" (ADR-039). Model
 facts come from ``core.config.GROQ_MODELS``, a snapshot dated ``GROQ_CATALOGUE_DATE``.

@@ -50,7 +50,7 @@ _SKIP_REQUEST_HEADERS = {"host", "content-length", "transfer-encoding"}
 
 
 def finding(
-    rule_id: str = "FC-BC-001",
+    rule_id: str = "FC-GQ-001",
     *,
     severity: Severity = Severity.HIGH,
     path: str | None = "app/chat.py",
@@ -76,7 +76,7 @@ def finding(
         location=Location(path=path, line=line) if path else None,
         evidence=[],
         remediation=remediation,
-        provider="bharatcode",
+        provider="groq",
         check_ref=check_ref,
     )
 
@@ -114,7 +114,7 @@ def exchange(seq: int, request_json: dict[str, Any], headers: dict[str, str] | N
         seq=seq,
         at_ms=seq,
         method="POST",
-        path="/api/model/v1/responses",
+        path="/openai/v1/responses",
         endpoint="responses",
         request_headers=headers or {"authorization": "[FAKE KEY]"},
         request_json=request_json,
@@ -176,7 +176,7 @@ def deterministic_part(rep: Report) -> str:
 
 
 def config(root: Path, *, key: str | None = FAKE_KEY, **explain: Any) -> FlightCheckConfig:
-    environ = {"BHARATCODE_API_KEY": key} if key else {}
+    environ = {"GROQ_API_KEY": key} if key else {}
     return load_config(root, {"explain": explain} if explain else None, environ=environ)
 
 

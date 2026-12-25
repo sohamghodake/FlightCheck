@@ -3,7 +3,7 @@
 These types live in core because ``Report.capability_profile`` and
 ``ProviderConfig.declared_capabilities`` reference them and core may import only the standard
 library and pydantic. ``flightcheck.providers.capabilities`` re-exports them and holds the
-BharatCode profile.
+built-in profiles.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ _DEFAULT_ENTRY = CapabilityEntry(level=SupportLevel.UNKNOWN, source="default")
 class CapabilityProfile(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    provider: str  # "bharatcode" | "openai_compatible"
+    provider: str  # "groq" | "openai_compatible"
     base_url: str
     documented_models: tuple[str, ...] = ()
     max_output_tokens: int | None = None

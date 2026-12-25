@@ -19,7 +19,8 @@ def _clean_registry():
     clear_registered_secrets()
 
 
-def test_bharatcode_live_key_is_redacted() -> None:
+def test_bc_live_key_is_redacted() -> None:
+    """BharatCode's prefix stays masked: old reports and code can still hold such keys (ADR-040)."""
     out = redact("key=bc_live_abcdef123456", environ=NO_ENV)
     assert out == "key=bc_live_…[REDACTED]"
     assert "abcdef123456" not in out

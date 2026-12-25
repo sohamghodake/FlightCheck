@@ -133,8 +133,9 @@ def string_fragments(node: ast.AST, resolve_name: NameResolver | None = None) ->
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 _CREDENTIAL_WORDS = frozenset({"apikey", "secret", "token", "authorization"})
 
-# Prefixed key patterns (FC-SEC-001). ``bc_live_`` is the BharatCode prefix [OBSERVED];
-# ``gsk_`` is Groq's, from its documented placeholders (contract A4, ADR-036 item 8, ADR-037).
+# Prefixed key patterns (FC-SEC-001). ``gsk_`` is Groq's prefix, from its documented
+# placeholders (contract A4, ADR-036 item 8, ADR-037). ``bc_live_`` keys belong to a provider
+# FlightCheck no longer checks, but such a literal is still a leaked key (ADR-040).
 SECRET_PREFIX_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<![A-Za-z0-9])bc_live_[A-Za-z0-9_\-]{8,}"), "bc_live_…[REDACTED]"),
     (re.compile(r"(?<![A-Za-z0-9])gsk_[A-Za-z0-9_\-]{8,}"), "gsk_…[REDACTED]"),

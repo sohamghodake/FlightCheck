@@ -7,7 +7,6 @@ from openai.types import Model
 from openai.types.chat import ChatCompletion
 from openai.types.responses import Response
 
-from flightcheck.core.config import BHARATCODE_DEFAULT_MODEL
 from flightcheck.mock import payloads
 from flightcheck.mock.faults import MockAction, MockStep
 
@@ -46,7 +45,7 @@ def step(action: MockAction, **params: object) -> MockStep:
 
 
 def req(**extra: object) -> dict:
-    return {"model": "qwen-3.8-27b", "input": "hi", "store": False, **extra}
+    return {"model": "fc-test-model", "input": "hi", "store": False, **extra}
 
 
 # --- argument generation --------------------------------------------------------------------
@@ -115,7 +114,7 @@ def test_responses_text() -> None:
     assert RESPONSES_KEYS <= body.keys()
     assert body["object"] == "response" and body["status"] == "completed"
     assert body["incomplete_details"] is None
-    assert body["id"] == "resp_fc_mock_3" and body["model"] == "qwen-3.8-27b"
+    assert body["id"] == "resp_fc_mock_3" and body["model"] == "fc-test-model"
     parsed = Response.model_validate(body)
     assert parsed.output_text == "FlightCheck mock answer [S01]"
     assert parsed.usage is not None and parsed.usage.total_tokens > 0
@@ -123,7 +122,7 @@ def test_responses_text() -> None:
 
 def test_responses_text_custom_text_and_default_model() -> None:
     _, _, body = payloads.responses_text({"input": "x"}, step(MockAction.OK_TEXT, text="hey"), 1)
-    assert body["model"] == BHARATCODE_DEFAULT_MODEL
+    assert body["model"] == payloads.GENERIC_MODEL
     assert Response.model_validate(body).output_text == "hey"
 
 
@@ -179,7 +178,7 @@ def test_responses_truncated_tool_call_without_tools_is_truncated_text() -> None
 
 
 def chat_req(**extra: object) -> dict:
-    return {"model": "qwen-3.8-27b", "messages": [{"role": "user", "content": "hi"}], **extra}
+    return {"model": "fc-test-model", "messages": [{"role": "user", "content": "hi"}], **extra}
 
 
 def test_chat_text() -> None:
@@ -267,7 +266,7 @@ def test_error_body(status: int, kind: str) -> None:
     }
 
 
-def test_http_error_defaults_to_documented_503() -> None:
+def test_http_error_defaults_to_503() -> None:
     status, headers, body = payloads.http_error(req(), step(MockAction.HTTP_ERROR), 2)
     assert status == 503 and headers == {"x-request-id": "fc_mock_2"}
     assert body["error"]["type"] == "server_error"
@@ -296,9 +295,9 @@ def test_stream_failure_is_500() -> None:
     assert body["error"]["type"] == "server_error"
 
 
-def test_models_list_has_only_documented_models() -> None:
+def test_generic_models_list_has_one_made_up_model() -> None:
     body = payloads.models_list()
     assert body["object"] == "list"
-    assert [m["id"] for m in body["data"]] == ["deepseek-v4.1-flash", "qwen-3.8-27b"]
+    assert [m["id"] for m in body["data"]] == [payloads.GENERIC_MODEL]
     for item in body["data"]:
         Model.model_validate(item)

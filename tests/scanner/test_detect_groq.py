@@ -87,15 +87,6 @@ def test_groq_sdk_with_a_proxy_base_url_stays_groq() -> None:
     assert (d.provider, d.confidence) == ("groq", Confidence.HIGH)
 
 
-def test_groq_sdk_pointed_at_bharatcode_is_a_conflict() -> None:
-    src = "from groq import Groq\nc = Groq(base_url='https://bharatcode.ai/api/model/v1')\n"
-    result = detect(index_of(src))
-    d = only_binding(result)
-    assert (d.provider, d.confidence) == ("unknown", Confidence.LOW)
-    # One conflict note for the client, one for the repository (same signals).
-    assert [diag.code for diag in result.diagnostics] == ["provider_conflict"] * 2
-
-
 # --- OpenAI SDK and HTTP clients pointed at Groq ---------------------------------------------
 
 
@@ -217,12 +208,6 @@ def test_groq_model_lifts_sdk_default_client() -> None:
     assert (d.provider, d.confidence) == ("groq", Confidence.MEDIUM)
 
 
-def test_bharatcode_model_ids_are_not_groq_models() -> None:
-    # BharatCode's "qwen-3.8-27b" and Groq's "qwen/qwen3.8-27b" are different IDs.
-    assert "qwen-3.8-27b" not in GROQ_DOCUMENTED_MODELS
-    assert "qwen/qwen3.8-27b" in GROQ_DOCUMENTED_MODELS
-
-
 def test_declared_groq_provider() -> None:
     src = "from openai import OpenAI\nc = OpenAI(base_url='https://llm.example.net/v1')\n"
     d = only_binding(detect(index_of(src), declared_provider="groq"))
@@ -230,17 +215,8 @@ def test_declared_groq_provider() -> None:
     assert "flightcheck.toml provider = groq" in d.signals
 
 
-def test_declared_groq_against_a_bharatcode_url_is_a_conflict() -> None:
-    src = "from openai import OpenAI\nc = OpenAI(base_url='https://bharatcode.ai/api/model/v1')\n"
-    d = only_binding(detect(index_of(src), declared_provider="groq"))
-    assert (d.provider, d.confidence) == ("unknown", Confidence.LOW)
-
-
-def test_tie_order_puts_bharatcode_before_groq_before_the_rest() -> None:
+def test_tie_order_puts_groq_before_the_rest() -> None:
     medium = Confidence.MEDIUM
-    assert combine([Signal("groq", medium, "a"), Signal("bharatcode", medium, "b")])[0] == (
-        "bharatcode"
-    )
     for other in ("openai_compatible_unknown", "openai_or_env", "unknown"):
         assert combine([Signal(other, medium, "a"), Signal("groq", medium, "b")])[0] == "groq"
 
@@ -306,15 +282,9 @@ def test_winning_signals_come_first_phase_g2() -> None:
     result = detect(index_of(src))
     assert result.repo.provider == "groq"
     assert result.repo.signals[0] == f"base_url contains {GROQ_HOST}"
-    assert "base_url set from env var OPENAI_BASE_URL without bharatcode.ai" in result.repo.signals
+    assert "base_url set from env var OPENAI_BASE_URL, not Groq's" in result.repo.signals
     # Direct signals come before supporting ones of the same provider.
     call = only_call(result)
     assert call.signals.index(f"base_url contains {GROQ_HOST}") < call.signals.index(
         "model 'openai/gpt-oss-20b' is a Groq model"
     )
-
-
-def test_conflicts_keep_the_original_signal_order() -> None:
-    src = "from groq import Groq\nc = Groq(base_url='https://bharatcode.ai/api/model/v1')\n"
-    d = only_binding(detect(index_of(src)))
-    assert d.signals == ["base_url contains bharatcode.ai", "groq SDK client (groq.Groq)"]

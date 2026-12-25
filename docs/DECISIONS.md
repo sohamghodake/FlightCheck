@@ -1411,3 +1411,66 @@ Format:
 - Consequences: `explain` works with Groq end to end and BharatCode results are unchanged. Still
   [UNVERIFIED]: S7 (the only suitable models are Enterprise only), 422 errors, when Groq uses
   `x_groq.error`, video input, keepalive comments, invalid tool-call arguments (T6).
+
+## ADR-040 — BharatCode removed; Groq is the only provider contract (phase G6)
+
+- Date: 2026-12-25 · Phase: G6 · Status: accepted
+- Context: ADR-035 planned the removal of the BharatCode path once the Groq path was complete. G1–G5
+  finished that, so the BharatCode rules, checks, adapter, mock routes, fixtures and documents only
+  cost upkeep. Three questions were left open: what a run that is not Groq should imitate, what
+  happens to old reports (ADR-035 item 4), and what `explain` does without `--llm` (ADR-039 item 4).
+- Decision:
+  1. **Removed**: `scanner/rules/bharatcode.py`, `BharatCodeAdapter`, the BharatCode mock routes and
+     400s, its config profile, capability profile, constants and contract excerpts, BharatCode.txt
+     and docs/BHARATCODE_CONTRACT.md. Git history keeps them (last present in 261e89a).
+  2. **Retired IDs, never reused (ADR-012)**: FC-BC-001…009, FC-RT-001, 003, 004, 005. docs/RULES.md
+     lists them with their Groq counterparts; tests fail if one is registered again.
+  3. **The shared adapter code** (HTTP, normalisation, SSE) is an abstract `OpenAIShapedAdapter` in
+     `providers/openai_shape.py`, which `GroqAdapter` subclasses. ADR-039 expected it to be folded
+     into `providers/groq.py`; a separate neutral module keeps what is Groq's own readable and
+     gives the P1 generic adapter a base.
+  4. **A run that is not Groq is judged by no provider's rules** (approved by the developer,
+     2026-12-25). `flightcheck test` then uses a neutral OpenAI-shaped mock at `<mock>/v1` with one
+     made-up model and no contract 400s. The Groq contract checks (FC-RT-002, 006, 007, 009, 015,
+     044) are not evaluated and do not appear; the neutral checks run on S01–S06 with neutral wording
+     and no provider link. FC-RT-014 is `needs_review` when the app relies on
+     `previous_response_id` or `conversation`, because only the provider decides whether that works.
+     `metadata.options.mock_provider` is `openai_compatible`, and the HTML report says no contract was
+     checked. Rejected: judging every app by Groq's rules (an OpenAI-only app would fail
+     FC-RT-007 for naming an OpenAI model), and refusing such apps (truncation, broken streams and
+     tool pairing are worth testing on any OpenAI-shaped API).
+     In the evaluation this changed `openai_plain` (FC-RT-007 no longer fails; the contract checks are
+     gone). `known_fp_helper_check` was converted to a Groq app, so it gains the Groq checks and S11.
+  5. **Reports: ADR-035 item 4, option (a).** `"bharatcode"` stays a legal value of
+     `ProviderDetection.provider` and `AISuggestion.backend`, is never produced, and the schema stays
+     1.x. Two real reports written by 261e89a are test inputs: `report` renders both, and `explain`
+     explains them from their own texts, with a note that BharatCode support was removed and without
+     any contract excerpt. No reason for option (b) was found.
+  6. **`explain` without `--llm` is `none`**, whatever keys are exported (changes ADR-039 item 4).
+     `GROQ_API_KEY` is usually set for the app being checked, so a key alone must never lead to an
+     offer to send data. Fallback reason: `llm_none`; `no_key` now means `--llm groq` without a key.
+  7. **Clear refusals.** `--provider bharatcode`, `--llm bharatcode` and a `flightcheck.toml` or
+     `FLIGHTCHECK_*` value naming it exit 2 with "BharatCode support was removed from FlightCheck"
+     and what to use instead.
+  8. **`bc_live_` keys are still flagged and masked.** Old code and old reports can hold one, and a
+     leaked key does not become harmless because FlightCheck stopped checking its provider.
+  9. **ADRs of ADR-035 item 6**, checked against the code:
+     - ADR-014: superseded for BharatCode's 400s; its principle (the mock enforces documented 400s,
+       and a refused request does not consume the script) holds for Groq routes (ADR-038).
+     - ADR-024: superseded where it names BharatCode's signals and tie order; the combination rules
+       hold. Only Groq gives `high` signals now, so two providers can no longer conflict at `high`;
+       the `provider_conflict` path stays as a safeguard and is unit-tested.
+     - ADR-025 item 2: superseded; `--provider groq|openai_compatible` keep the meaning of ADR-037.
+     - ADR-026: **not** superseded, contrary to ADR-035's expectation: see item 8.
+     - ADR-027 item 1: the BharatCode constants are gone, the principle (shared facts live in core)
+       holds. Item 5: 503 stays the default scripted error, now documented by Groq (contract E3).
+     - ADR-028: `BHARATCODE_PROFILE` and the provider-wide 32 000 pre-flight are gone; the rest holds.
+       32 000 remains only as FlightCheck's own ceiling for `explain.max_output_tokens`.
+     - ADR-031: superseded where it describes the BharatCode backend; selection, sanitising,
+       validation and fallback hold. The unchanged-retry of an invalid answer applies to Groq (ADR-039).
+     - ADR-033: **not** superseded; the `bc_live_` pattern stays (item 8).
+     - ADR-015: still in force. Groq does not document Responses stream events; one live stream used
+       OpenAI's names (R15, observed once).
+- Consequences: One contract, one set of rules. No Groq finding, runtime result, severity or status
+  changed (docs/handoffs/PHASE_G6.md lists the comparison). No rule reports a `hypothesis` any more;
+  the kind and `--fail-on-hypotheses` stay, because removing them would break the schema and scripts.

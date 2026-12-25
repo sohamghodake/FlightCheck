@@ -34,23 +34,21 @@ from flightcheck.scanner.ast_utils import (
 from flightcheck.scanner.detect import DetectionResult
 from flightcheck.scanner.parser import CallSite, RepoIndex, decode_source
 
-# How a provider-specific rule family is gated (ADR-025, ADR-037): ``auto`` runs it on call
-# sites classified as its provider; ``forced`` on every call site (no confidence downgrade);
-# ``disabled`` never. BharatCodeMode keeps its name for existing callers.
-ProviderMode = Literal["auto", "forced", "disabled"]
-BharatCodeMode = ProviderMode
-GroqMode = ProviderMode
+# How the Groq rule family is gated (ADR-025, ADR-037, ADR-040): ``auto`` runs it on call sites
+# classified ``groq``; ``forced`` (``--provider groq``) on every call site, without a confidence
+# downgrade; ``disabled`` (``--provider openai_compatible``) never.
+GroqMode = Literal["auto", "forced", "disabled"]
 ALL_PROVIDERS = "*"
 
 
 @dataclass(frozen=True)
 class RuleMeta:
-    id: str  # "FC-BC-001"; permanent, never reused (ADR-012)
+    id: str  # "FC-GQ-001"; permanent, never reused (ADR-012)
     title: str
-    category: Literal["bharatcode-contract", "groq-contract", "robustness", "security"]
+    category: Literal["groq-contract", "robustness", "security"]
     default_severity: Severity
     default_confidence: Confidence
-    providers: frozenset[str]  # {"bharatcode"}, {"groq"} or {"*"}
+    providers: frozenset[str]  # {"groq"} or {"*"}
     doc_source: str | None  # URL backing the rule
     remediation: str  # deterministic fix text (used in no-LLM mode)
     priority: Literal["P0", "P1", "P2"]
@@ -63,11 +61,6 @@ class RuleContext:
 
     index: RepoIndex
     detection: DetectionResult
-    # auto: BharatCode rules run on call sites classified ``bharatcode`` (any confidence);
-    # forced: ``--provider bharatcode``; disabled: ``--provider openai_compatible``/``groq``.
-    bharatcode_mode: BharatCodeMode = "auto"
-    # The same for Groq rules (ADR-037): forced by ``--provider groq``; disabled by
-    # ``--provider bharatcode``/``openai_compatible``.
     groq_mode: GroqMode = "auto"
     diagnostics: list[Diagnostic] = field(default_factory=list)
     _sources: dict[str, list[str]] = field(default_factory=dict, repr=False)
@@ -103,22 +96,11 @@ class RuleContext:
     def provider_of(self, call: CallSite) -> ProviderDetection | None:
         return self.detection.call_sites.get(call.id)
 
-    def mode_for(self, meta: RuleMeta) -> ProviderMode:
-        """The gating mode of ``meta``'s rule family; ``auto`` for other rules."""
-        if "bharatcode" in meta.providers:
-            return self.bharatcode_mode
-        if "groq" in meta.providers:
-            return self.groq_mode
-        return "auto"
-
     def _gated(self, meta: RuleMeta, detection: ProviderDetection | None) -> bool:
         if ALL_PROVIDERS in meta.providers:
             return True
-        mode = self.mode_for(meta)
-        if mode == "disabled":
-            return False
-        if mode == "forced":
-            return True
+        if self.groq_mode != "auto":
+            return self.groq_mode == "forced"
         return detection is not None and detection.provider in meta.providers
 
     def applies(self, meta: RuleMeta, call: CallSite) -> bool:
@@ -273,9 +255,9 @@ def _downgrade_for_provider(finding: Finding, ctx: RuleContext, meta: RuleMeta) 
 
     Only provider-specific rules are downgraded: an unsure provider says nothing about a
     provider-independent (``"*"``) rule such as FC-GEN-004 (ADR-026). A forced family
-    (``--provider bharatcode``/``groq``) is never downgraded (ADR-025, ADR-037).
+    (``--provider groq``) is never downgraded (ADR-025, ADR-037).
     """
-    if ALL_PROVIDERS in meta.providers or ctx.mode_for(meta) == "forced":
+    if ALL_PROVIDERS in meta.providers or ctx.groq_mode == "forced":
         return finding
     call_id = _call_id(finding.location)
     detection = ctx.detection.call_sites.get(call_id) if call_id else None
@@ -304,7 +286,7 @@ def run_rules(
     findings: list[Finding] = []
     for rule_id in select_rules(rule_ids, reg):
         meta, fn = reg[rule_id]
-        if ALL_PROVIDERS not in meta.providers and ctx.mode_for(meta) == "disabled":
+        if ALL_PROVIDERS not in meta.providers and ctx.groq_mode == "disabled":
             continue
         try:
             produced = list(fn(index, ctx))
@@ -324,9 +306,7 @@ def run_rules(
 
 __all__ = [
     "ALL_PROVIDERS",
-    "BharatCodeMode",
     "GroqMode",
-    "ProviderMode",
     "RuleContext",
     "RuleFn",
     "RuleMeta",

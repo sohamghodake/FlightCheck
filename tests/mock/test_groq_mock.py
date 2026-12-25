@@ -27,7 +27,7 @@ from flightcheck.mock import (
 FAKE = "fc-fake-key-0001"
 AUTH = {"Authorization": f"Bearer {FAKE}"}
 GROQ = "/openai/v1"
-BC = "/api/model/v1"
+GENERIC = "/v1"
 SCHEMA = {
     "type": "object",
     "properties": {"city": {"type": "string"}},
@@ -128,15 +128,15 @@ def test_missing_model_names_groq_default(make: Make) -> None:
     assert body["model"] == GROQ_DEFAULT_MODEL
 
 
-def test_bharatcode_routes_answer_exactly_as_before(make: Make) -> None:
-    """ADR-038: the BharatCode family is untouched: x-request-id, OpenAI error code, no Groq
+def test_generic_routes_carry_no_groq_fields(make: Make) -> None:
+    """ADR-040: generic routes answer in the OpenAI shape: x-request-id, error code, no Groq
     fields, no provider/received_ms in the recorded summary."""
     client, recorder = make(s(MockAction.OK_TEXT), s(MockAction.HTTP_ERROR, status=503))
-    ok = client.post(f"{BC}/chat/completions", json=chat(), headers=AUTH)
+    ok = client.post(f"{GENERIC}/chat/completions", json=chat(), headers=AUTH)
     assert ok.headers["x-request-id"] == "fc_mock_1"
     assert "x_groq" not in ok.json() and "service_tier" not in ok.json()
     assert set(ok.json()["usage"]) == {"prompt_tokens", "completion_tokens", "total_tokens"}
-    busy = client.post(f"{BC}/chat/completions", json=chat(), headers=AUTH)
+    busy = client.post(f"{GENERIC}/chat/completions", json=chat(), headers=AUTH)
     assert busy.json() == {
         "error": {
             "message": "Model is busy, retry in a few seconds.",
@@ -247,9 +247,9 @@ def test_invalid_error_scripts_are_recorded_mock_errors(make: Make, params: dict
     assert recorder.list()[0].response_summary["error_code"] == "flightcheck_mock_error"
 
 
-def test_bharatcode_http_error_accepts_the_headers_parameter(make: Make) -> None:
+def test_generic_http_error_accepts_the_headers_parameter(make: Make) -> None:
     client, _ = make(s(MockAction.HTTP_ERROR, status=429, headers={"retry-after": "1"}))
-    response = client.post(f"{BC}/chat/completions", json=chat(), headers=AUTH)
+    response = client.post(f"{GENERIC}/chat/completions", json=chat(), headers=AUTH)
     assert response.headers["retry-after"] == "1" and response.headers["x-request-id"]
 
 
@@ -374,13 +374,35 @@ def test_responses_lookalikes_are_accepted(make: Make, extra: dict) -> None:
     assert response.status_code == 200
 
 
-def test_bharatcode_still_rejects_what_groq_accepts(make: Make) -> None:
-    client, _ = make()
-    hosted = {"tools": [{"type": "browser_search"}]}
-    assert client.post(f"{BC}/responses", json=responses(**hosted), headers=AUTH).status_code == 400
-    assert client.post(f"{GROQ}/responses", json=responses(**hosted), headers=AUTH).status_code == (
-        200
-    )
+def test_a_rejected_request_does_not_consume_the_script(make: Make) -> None:
+    client, recorder = make(s(MockAction.TRUNCATE))
+    bad = client.post(f"{GROQ}/responses", json=responses(store=True), headers=AUTH)
+    good = client.post(f"{GROQ}/responses", json=responses(), headers=AUTH)
+    assert (bad.status_code, good.status_code) == (400, 200)
+    assert [e.step_id for e in recorder.list()] == ["contract", "step_truncate"]
+
+
+def test_all_violations_are_recorded_and_the_first_is_reported(make: Make) -> None:
+    client, recorder = make()
+    body = responses(store=True, previous_response_id="resp_1", include=["x"])
+    response = client.post(f"{GROQ}/responses", json=body, headers=AUTH)
+    violations = recorder.list()[0].response_summary["violations"]
+    assert set(violations) == {"store", "previous_response_id", "include"}
+    assert response.status_code == 400
+    assert violations[0] in response.json()["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [("responses", responses(store=True)), ("chat/completions", chat(n=2))],
+)
+def test_contract_400s_come_before_streaming(make: Make, path: str, body: dict) -> None:
+    client, recorder = make(s(MockAction.OK_TEXT))
+    response = client.post(f"{GROQ}/{path}", json={**body, "stream": True}, headers=AUTH)
+    assert response.status_code == 400
+    assert response.headers["content-type"] == "application/json"
+    exchange = recorder.list()[0]
+    assert exchange.stream is True and exchange.step_id == "contract"
 
 
 # --- streams ----------------------------------------------------------------------------------
@@ -455,9 +477,9 @@ def test_groq_responses_stream_and_tool_stream(make: Make) -> None:
     assert "event: response.failed" in response.text and "x-request-id" not in response.headers
 
 
-def test_bharatcode_chat_stream_is_unchanged(make: Make) -> None:
+def test_generic_chat_stream_has_no_groq_fields(make: Make) -> None:
     client, _ = make(s(MockAction.STREAM_FAIL_AFTER, n=1))
-    response = client.post(f"{BC}/chat/completions", json=chat(stream=True), headers=AUTH)
+    response = client.post(f"{GENERIC}/chat/completions", json=chat(stream=True), headers=AUTH)
     chunks = [json.loads(line) for line in sse_lines(response.text)]
     assert all("x_groq" not in c for c in chunks) and len(chunks) == 2
     assert response.headers["x-request-id"] == "fc_mock_1"
@@ -489,9 +511,11 @@ def test_tool_validation_error_is_groqs_400_with_failed_generation(make: Make) -
     assert summary["tool"] == "get_weather" and summary["error_code"] == "tool_validation_failed"
 
 
-def test_tool_validation_error_is_not_a_bharatcode_fault(make: Make) -> None:
+def test_tool_validation_error_is_a_groq_only_fault(make: Make) -> None:
     client, recorder = make(s(MockAction.TOOL_VALIDATION_ERROR))
-    response = client.post(f"{BC}/chat/completions", json=chat(tools=[CHAT_TOOL]), headers=AUTH)
+    response = client.post(
+        f"{GENERIC}/chat/completions", json=chat(tools=[CHAT_TOOL]), headers=AUTH
+    )
     assert response.status_code == 500
     assert recorder.list()[0].response_summary["error_code"] == "flightcheck_mock_error"
 

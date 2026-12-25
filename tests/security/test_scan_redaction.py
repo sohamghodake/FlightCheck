@@ -22,12 +22,13 @@ from flightcheck.reporting.json_report import REPORT_FILENAME
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Built by concatenation so this test file itself holds no complete key literal.
-BC_KEY = "bc_live_" + "PLANTED1111111111111111"
+BC_KEY = "bc_live_" + "PLANTED1111111111111111"  # BharatCode's format stays masked (ADR-040)
+GROQ_KEY = "gsk_" + "PLANTED3333333333333333"
 SK_KEY = "sk-" + "PLANTED22222222222222222"
 SHORT_KEY = "zq9x"
 DICT_KEY = "dk" + "77665544"
 TINY_KEY = "q7"
-SECRETS = [BC_KEY, SK_KEY, SHORT_KEY, DICT_KEY, TINY_KEY]
+SECRETS = [BC_KEY, GROQ_KEY, SK_KEY, SHORT_KEY, DICT_KEY, TINY_KEY]
 
 APP = f'''import logging
 
@@ -35,14 +36,14 @@ from openai import OpenAI
 
 logger = logging.getLogger(__name__)
 API_KEY = "{BC_KEY}"
-a = OpenAI(base_url="https://bharatcode.ai/api/model/v1", api_key="{SHORT_KEY}")
-b = OpenAI(base_url="https://bharatcode.ai/api/model/v1", api_key="{TINY_KEY}")
+a = OpenAI(base_url="https://api.groq.com/openai/v1", api_key="{SHORT_KEY}")
+b = OpenAI(base_url="https://api.groq.com/openai/v1", api_key="{TINY_KEY}")
 HEADERS = {{"Authorization": "Bearer {SK_KEY}"}}
 SETTINGS = {{"api_key": "{DICT_KEY}", "model": "gpt-4o"}}
 
 
 def ask(api_key):
-    print("key", api_key, "{BC_KEY}")
+    print("key", api_key, "{GROQ_KEY}")
     logger.info("using %s", api_key)
     return a.responses.create(model="gpt-4o", input="hi", store=True, metadata={{"k": "{SK_KEY}"}})
 '''
@@ -66,7 +67,7 @@ def _assert_absent(text: str) -> None:
 def test_run_scan_findings_never_contain_planted_secrets(planted: Path) -> None:
     report = run_scan(ScanRequest(root=planted), FlightCheckConfig())
     rules = {f.rule_id for f in report.findings}
-    assert {"FC-SEC-001", "FC-SEC-002", "FC-GEN-004", "FC-GEN-005", "FC-BC-001"} <= rules
+    assert {"FC-SEC-001", "FC-SEC-002", "FC-GEN-004", "FC-GEN-005", "FC-GQ-001"} <= rules
     for finding in report.findings:
         _assert_absent(finding.model_dump_json())
     _assert_absent(report.model_dump_json())
@@ -84,7 +85,7 @@ def test_cli_json_and_terminal_never_contain_planted_secrets(planted: Path, tmp_
     _assert_absent(result.output)
     report_text = (out_dir / REPORT_FILENAME).read_text(encoding="utf-8")
     _assert_absent(report_text)
-    assert "bc_live_…[REDACTED]" in report_text
+    assert "bc_live_…[REDACTED]" in report_text and "gsk_…[REDACTED]" in report_text
     assert json.loads(report_text)["findings"]
 
 
@@ -94,11 +95,11 @@ def test_scan_leaves_no_global_redaction_state(planted: Path) -> None:
     assert set(_registered) == before
 
 
-def test_bc_bad_secrets_app_shows_only_the_redacted_key(tmp_path: Path) -> None:
-    target = REPO_ROOT / "tests" / "fixtures" / "apps" / "bc_bad_secrets"
-    raw = "bc_live_" + "FAKE0000000000000000"
+def test_groq_bad_secrets_app_shows_only_the_redacted_key(tmp_path: Path) -> None:
+    target = REPO_ROOT / "tests" / "fixtures" / "apps" / "groq_bad_secrets"
+    raw = "gsk_" + "FAKE0000000000000000000000"
     result = CliRunner().invoke(app, ["scan", str(target), "--output", str(tmp_path)])
     assert result.exit_code == 1  # FC-SEC-001 is critical
     assert raw not in result.output
-    assert "bc_live_…[REDACTED]" in result.output
+    assert "gsk_…[REDACTED]" in result.output
     assert raw not in (tmp_path / REPORT_FILENAME).read_text(encoding="utf-8")

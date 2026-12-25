@@ -26,11 +26,11 @@ Python 3.11, 3.12 and 3.13 (ubuntu-latest) for every push and pull request, then
 | -------------- | ---------------------------------------------------- | --------------- | ---------------------------------------------------------------------- |
 | Lint           | `ruff check .`                                       | 0               | Errors, unused imports, import order, modern syntax (rules E F W I B UP) |
 | Format         | `ruff format --check .`                              | 0               | One code style, line length 100                                         |
-| Tests          | `pytest -m "not live" -q`                            | 0               | Behaviour; live BharatCode tests are excluded                           |
+| Tests          | `pytest -m "not live" -q`                            | 0               | Behaviour; live Groq tests are excluded                                 |
 | Schema drift   | included in tests (`test_schema_export.py`)          | 3               | `docs/report.schema.json` matches the `Report` model                    |
 | Static eval    | `python scripts/eval_fixtures.py --check`            | 4               | Rule detection metrics on fixture apps do not regress                   |
 | Runtime eval   | `python scripts/eval_fixtures.py --check --runtime`  | 7B              | Scenario results on fixture apps do not regress                         |
-| Dogfood        | `flightcheck scan src --fail-on low`                 | 9               | FlightCheck's own BharatCode integration passes its own rules           |
+| Dogfood        | `flightcheck scan src --fail-on low`                 | 9               | FlightCheck's own Groq integration passes its own rules                 |
 | Security suite | included in tests (`tests/security`)                 | 4 (grows in 11) | No secret leakage, exec policy, path traversal                          |
 | Architecture   | included in tests (`tests/architecture`)             | 11              | Import boundaries (ARCHITECTURE §3/§5, ADR-034)                         |
 | Fresh install  | new venv → `pip install .` → `flightcheck --version` | 11              | The package installs and runs outside editable mode                     |
@@ -59,10 +59,10 @@ item 4). The runtime evaluation gate now runs in CI too.
 ## Phase 11 result
 
 - **Leak matrix** (`tests/security/test_leak_matrix.py`): distinct fake values planted in a
-  source literal, `BHARATCODE_API_KEY`, another secret-named environment variable, the app's
-  stdout and stderr, a recorded request body and AI output (fake backend, and BharatCode
+  source literal, `GROQ_API_KEY`, `GROQ_BASE_URL`, other secret-named environment variables, the
+  app's stdout and stderr, a recorded request body and AI output (fake backend, and Groq
   through an injected transport). `scan`, `test --allow-exec --keep-traffic`, `explain`
-  (fake, bharatcode, `--dry-run`) and `report` (html, terminal; run with the planted
+  (fake, groq, `--dry-run`) and `report` (html, terminal; run with the planted
   environment removed) all run through the CLI at `-vv` with `--format all`. Checked:
   stdout, stderr (logs included), the JSON report, the explained reports, every HTML file,
   `flightcheck-traffic.json`. Result: 0 leaks. The runtime half is marked `slow`.

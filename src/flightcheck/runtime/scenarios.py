@@ -4,11 +4,11 @@ The P0 set is S01–S06 (S01, S02, S04 in Phase 7A; S03, S05, S06 in Phase 7B) p
 only, phase G4). S02b and S07–S10 are P1: those IDs are known (so a typo is a ``ConfigError`` but
 a later scenario is not), and the orchestrator reports them with a ``Diagnostic`` instead of a
 fake result (ADR-029). A scenario selected on a run whose provider it does not apply to (S11 on
-a BharatCode run) gets a ``Diagnostic`` too (ADR-038).
+a generic run) gets a ``Diagnostic`` too (ADR-038).
 
-Every-scenario checks depend on the run provider (ADR-038 gating table): BharatCode runs keep
-FC-RT-001…007; Groq runs use FC-RT-002, 006, 007, 009 (store is not true) and 015 (only tools
-the model supports). FC-RT-050/060 run on both.
+Every-scenario checks depend on what the run imitates (ADR-038, ADR-040): Groq runs check Groq's
+request contract (FC-RT-002, 006, 007, 009, 015); a generic run has no contract to check.
+FC-RT-050/060 run on both. FC-RT-001, 003, 004 and 005 are retired (never reused, ADR-012).
 
 Every ``script_factory`` returns a **new** :class:`FaultScript`: a script keeps a cursor, and a
 scenario must never see steps another run already consumed.
@@ -25,18 +25,7 @@ from flightcheck.mock.faults import FaultScript, MockAction, MockStep
 
 # Checks evaluated in every scenario (§17.4 "Applies in: all") and reported once per run
 # (validators.report_once, ADR-029); new offending requests in a later scenario are still shown.
-CONTRACT_CHECK_IDS: tuple[str, ...] = (
-    "FC-RT-001",
-    "FC-RT-002",
-    "FC-RT-003",
-    "FC-RT-004",
-    "FC-RT-005",
-    "FC-RT-006",
-    "FC-RT-007",
-)
-EVERY_SCENARIO_CHECK_IDS: tuple[str, ...] = (*CONTRACT_CHECK_IDS, "FC-RT-050", "FC-RT-060")
-# Groq runs (ADR-038): FC-RT-001 → 009 and FC-RT-003 → 015 (new meanings, new IDs, ADR-012);
-# FC-RT-004/005 have no Groq basis (contract R8, R13) and are not evaluated.
+EVERY_SCENARIO_CHECK_IDS: tuple[str, ...] = ("FC-RT-050", "FC-RT-060")
 GROQ_CONTRACT_CHECK_IDS: tuple[str, ...] = (
     "FC-RT-002",
     "FC-RT-006",
@@ -46,14 +35,11 @@ GROQ_CONTRACT_CHECK_IDS: tuple[str, ...] = (
 )
 GROQ_EVERY_SCENARIO_CHECK_IDS: tuple[str, ...] = (
     *GROQ_CONTRACT_CHECK_IDS,
-    "FC-RT-050",
-    "FC-RT-060",
+    *EVERY_SCENARIO_CHECK_IDS,
 )
 # Every ID that is reported once per run, whichever the provider (validators.report_once).
-REPORTED_ONCE_CHECK_IDS: frozenset[str] = frozenset(
-    EVERY_SCENARIO_CHECK_IDS + GROQ_EVERY_SCENARIO_CHECK_IDS
-)
-BOTH_PROVIDERS: frozenset[str] = frozenset({"bharatcode", "groq"})
+REPORTED_ONCE_CHECK_IDS: frozenset[str] = frozenset(GROQ_EVERY_SCENARIO_CHECK_IDS)
+BOTH_PROVIDERS: frozenset[str] = frozenset({"groq", "openai_compatible"})
 
 
 def every_scenario_check_ids(provider: RuntimeProvider) -> tuple[str, ...]:
@@ -92,11 +78,6 @@ class Scenario:
     priority: Literal["P0", "P1"]
     providers: frozenset[str] = field(default=BOTH_PROVIDERS)  # runs it applies to (ADR-038)
 
-    @property
-    def all_check_ids(self) -> tuple[str, ...]:
-        """Scenario checks first, then BharatCode's every-scenario checks (no duplicates)."""
-        return self.check_ids_for("bharatcode")
-
     def check_ids_for(self, provider: RuntimeProvider) -> tuple[str, ...]:
         """Scenario checks first, then the provider's every-scenario checks (no duplicates)."""
         every = every_scenario_check_ids(provider)
@@ -119,7 +100,7 @@ def _s01_script() -> FaultScript:
 
 
 def _s02_script() -> FaultScript:
-    # BharatCode documents 503 as "model busy: wait a few seconds and retry" (contract §15.1).
+    # Groq documents 503 as "wait before retrying" (contract E3).
     return FaultScript(
         steps=[
             _step(f"{BUSY_STEP_PREFIX}1", MockAction.HTTP_ERROR, "S02", status=503),
@@ -275,7 +256,6 @@ KNOWN_SCENARIO_IDS: tuple[str, ...] = (
 
 
 __all__ = [
-    "CONTRACT_CHECK_IDS",
     "EVERY_SCENARIO_CHECK_IDS",
     "GROQ_CONTRACT_CHECK_IDS",
     "GROQ_EVERY_SCENARIO_CHECK_IDS",

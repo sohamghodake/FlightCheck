@@ -1,9 +1,7 @@
 # FlightCheck rules
 
-Rule IDs are permanent and never reused (ADR-012). Every BharatCode rule (and the robustness
-rules that rest on a documented BharatCode fact) cites
-<https://bharatcode.ai/build> (read 6 Nov 2026; see [BHARATCODE_CONTRACT.md](BHARATCODE_CONTRACT.md)
-§15.1). Items marked **[UNVERIFIED]** stay so until the Phase 10 live probe.
+Rule IDs are permanent and never reused (ADR-012). Retired IDs are listed under
+[Retired rules and checks](#retired-rules-and-checks).
 
 Every Groq rule (`FC-GQ-*`, phase G3, ADR-037) cites a row of
 [GROQ_CONTRACT.md](GROQ_CONTRACT.md) (Groq's documentation and the `groq` SDK v1.7.0, read
@@ -16,23 +14,22 @@ expectations in `tests/fixtures/expected_findings.json`.
 
 ## How rules apply
 
-- Each provider rule family has a mode (ADR-025, ADR-036, ADR-037): **auto** runs it on call
-  sites classified as its provider at any confidence (FC-GQ-015: on client constructors
-  classified `groq`); **forced** runs it on every call site and skips the confidence
-  downgrade; **disabled** never runs it. Detection decides, never a rule: a Groq model ID alone
-  (GPT-OSS IDs are served elsewhere too) does not make a call site Groq.
+- The Groq rules (`FC-GQ-*`) have a mode (ADR-037, ADR-040): **auto** runs them on call
+  sites classified `groq` at any confidence (FC-GQ-015: on client constructors classified
+  `groq`); **forced** runs them on every call site and skips the confidence downgrade;
+  **disabled** never runs them. Detection decides, never a rule: a Groq model ID alone (GPT-OSS
+  IDs are served elsewhere too) does not make a call site Groq.
 
-  | Setting                                        | BharatCode rules (`FC-BC-*`) | Groq rules (`FC-GQ-*`) | Declared to detection |
-  | ---------------------------------------------- | ---------------------------- | ---------------------- | --------------------- |
-  | none (`--provider auto`)                       | auto                         | auto                   | —                     |
-  | `--provider bharatcode`                        | forced                       | disabled               | `bharatcode`          |
-  | `--provider groq`                              | disabled                     | forced                 | `groq`                |
-  | `--provider openai_compatible`                 | disabled                     | disabled               | —                     |
-  | `[project] provider = "bharatcode"`            | auto                         | auto                   | `bharatcode`          |
-  | `[project] provider = "groq"`                  | auto                         | auto                   | `groq`                |
-  | `[project] provider` of kind `openai_compatible` | disabled                   | disabled               | —                     |
+  | Setting                                          | Groq rules (`FC-GQ-*`) | Declared to detection |
+  | ------------------------------------------------ | ---------------------- | --------------------- |
+  | none (`--provider auto`)                         | auto                   | —                     |
+  | `--provider groq`                                | forced                 | `groq`                |
+  | `--provider openai_compatible`                   | disabled               | —                     |
+  | `[project] provider = "groq"`                    | auto                   | `groq`                |
+  | `[project] provider` of kind `openai_compatible` | disabled               | —                     |
 
   `--provider` wins over `[project] provider`; a custom profile counts by its `kind`.
+- `bharatcode` is refused everywhere with exit 2 and a message that names the replacement.
 - When a call site's provider confidence is `low` (receiver not resolved; repo-level provider
   used), a provider rule's finding confidence is lowered one level, except in forced mode.
 - Only literal values are inspected. A non-literal value (`store=flag`) never produces a contract
@@ -43,34 +40,20 @@ expectations in `tests/fixtures/expected_findings.json`.
 - Robustness (FC-GEN) and security (FC-SEC) rules run on every call site whatever its provider;
   `--provider openai_compatible` does not turn them off, and the low-confidence downgrade does not
   apply to them (ADR-026).
-- Kinds and verification: every finding here is `static` (verification `static`) except FC-BC-007,
-  which is a `hypothesis`. `--fail-on` ignores hypotheses unless `--fail-on-hypotheses` is given.
+- Kinds and verification: every finding here is `static` (verification `static`). The kind
+  `hypothesis` stays in the report schema, but no current rule uses it; `--fail-on` ignores
+  hypotheses unless `--fail-on-hypotheses` is given.
 - Key literals are never printed: every literal FC-SEC-001 treats as a key is masked in all
   excerpts and messages of every rule before the report is built (ADR-026).
-
-## BharatCode contract rules (`scanner/rules/bharatcode.py`)
-
-| ID        | Title                                      | Detection                                                                                                                                  | Severity / confidence                          | Fix                                                                                       |
-| --------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| FC-BC-001 | `store=True` on `/responses`               | Responses call with literal `store` `True` (kwarg or `json=` key). Documented as unsupported (400).                                        | high / high                                    | Set `store=False`; replay history in `input`.                                             |
-| FC-BC-002 | `previous_response_id` used                | Responses call passing `previous_response_id` with any value except literal `None`. Stateless API; documented as unsupported (400).        | high / high (literal), high / medium (variable) | Remove it; send prior turns and prior `output` items in `input`.                          |
-| FC-BC-003 | Hosted (non-function) tools                | `tools` list literal (or a name bound one hop to one) containing a dict whose `type` is a string other than `"function"`.                  | high / high (literal), high / medium (one hop) | Implement the capability as your own function tool.                                       |
-| FC-BC-004 | `background=True` on `/responses`          | Responses call with literal `background=True`. Background jobs are documented as unsupported (400).                                        | high / high                                    | Run synchronously or in your own worker queue.                                            |
-| FC-BC-005 | Output budget above 32 000                 | Responses: literal `max_output_tokens` > 32000. Chat: literal `max_tokens` or `max_completion_tokens` > 32000.                             | medium / high                                  | Use ≤ 32 000 (includes reasoning); `reasoning={"effort": "none"}` / `reasoning_effort="none"` for short answers. |
-| FC-BC-006 | Model not in the documented catalogue      | Literal `model` not in {`qwen-3.8-27b`, `deepseek-v4.1-flash`}; `deepseek-v4.1-flash` gives an `info` "requires a Pro plan" finding.       | medium / medium; info / high                   | Use `qwen-3.8-27b` or a model from `GET /models`. Catalogue as documented on 6 Nov 2026.  |
-| FC-BC-007 | `store` not set to `False` on `/responses` | Responses call with no `store` and no `**kwargs` (raw posts: only when `json=` is given). Behaviour when omitted is **[UNVERIFIED]**.      | low / medium, kind `hypothesis`                | Pass `store=False` explicitly.                                                            |
-| FC-BC-008 | Unsupported input modality                 | Literal (or one-hop) Responses `input` with a content item of `type` `input_audio`/`input_file`, or a `file_id`/`file_data` key. Audio, video and file input are documented as unsupported **[VERIFIED]**; exact rejected type names **[UNVERIFIED]**. | high / medium                                  | Extract text (or use image input) before calling the API.                                 |
-
-Reserved: **FC-BC-009** (request ID never captured, P1) is not implemented yet.
 
 ## Groq contract rules (`scanner/rules/groq.py`)
 
 Phase G3, ADR-037. Category `groq-contract`; every row cites docs/GROQ_CONTRACT.md, read
 **18 Nov 2026**. Model facts (limits, JSON-schema support, reasoning values, tiers) come from
 `core.config.GROQ_MODELS`, a catalogue dated 18 Nov 2026; messages of FC-GQ-005/006/011/014 carry
-that date. Only literal values are inspected (`tools` also one hop, as FC-BC-003). A parameter
+that date. Only literal values are inspected (`tools` also one hop). A parameter
 Groq documents as unsupported (FC-GQ-002, 004, 010) is still flagged when its value is a
-variable, one confidence level lower (the FC-BC-002 precedent).
+variable, one confidence level lower.
 
 | ID        | Title | Detection | Severity / confidence | Fix | Contract row |
 | --------- | ----- | --------- | --------------------- | --- | ------------ |
@@ -111,7 +94,7 @@ checking only `x_groq.error` is not enough, `finish_reason` is still required), 
 stream events undocumented (R15); 004 retry 429 after `retry-after` and 500/502/503 with
 back-off, log `x_groq.id` (E2, E3, E5, E9, E10); 006 Groq's 400 `failed_generation` (T4, T6);
 007 the tool message `content` is a string (T5; Responses: OpenAI convention, T10). Other call
-sites keep their wording.
+sites get provider-neutral wording and no documentation link (ADR-040).
 
 | ID         | Title                                          | Detection                                                                                                                                                                                                                         | Severity / confidence                    | Fix                                                                                                            |
 | ---------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -119,7 +102,7 @@ sites keep their wording.
 | FC-GEN-002 | Responses truncation not checked               | Non-streaming `responses.create` whose function reads `.output_text`/`.output` but never references `status` or `incomplete_details`.                                                                                             | medium / medium                          | Check `status == "incomplete"` (`incomplete_details.reason`).                                                  |
 | FC-GEN-003 | Stream terminal events not handled             | A `for` loop over a `stream=True` call (inline, one-hop name, or `with … as stream`). Responses: the function reads `.delta`/`"response.output_text.delta"` but none of `response.completed`/`incomplete`/`failed`. Chat: the loop body never references `finish_reason`. | medium / medium                          | Handle completed, incomplete (keep partial output) and failed; treat EOF without a terminal event as failure. |
 | FC-GEN-004 | No error handling around the API call          | Call site not lexically inside a `try` body in its function (`except`, `else` and `finally` blocks do not protect).                                                                                                               | medium / medium; low if the function is decorated (possible retry decorator) | Catch provider errors; bounded retry with back-off on 503; no retry on other 4xx; surface `request_id`. |
-| FC-GEN-005 | Client constructed without an explicit timeout | `openai.OpenAI`/`AsyncOpenAI`, `groq.Groq`/`AsyncGroq`, `httpx(2).Client`/`AsyncClient` without `timeout=`, and no `.with_options(timeout=…)` in the file. The message states each library's own default: OpenAI SDK 10 minutes **[VERIFIED]** (BharatCode requests may queue **[VERIFIED]**); groq SDK 60 s total, 5 s connect (contract K5), so groq clients get only an info note (ADR-037). | low / high; info / high (groq SDK) | `OpenAI(..., timeout=httpx2.Timeout(300.0, connect=10.0))`; `Groq(..., timeout=httpx.Timeout(60.0, connect=10.0))` (recommendations). |
+| FC-GEN-005 | Client constructed without an explicit timeout | `openai.OpenAI`/`AsyncOpenAI`, `groq.Groq`/`AsyncGroq`, `httpx(2).Client`/`AsyncClient` without `timeout=`, and no `.with_options(timeout=…)` in the file. The message states each library's own default: OpenAI SDK 10 minutes **[VERIFIED]**; groq SDK 60 s total, 5 s connect (contract K5), so groq clients get only an info note (ADR-037). | low / high; info / high (groq SDK) | `OpenAI(..., timeout=httpx2.Timeout(300.0, connect=10.0))`; `Groq(..., timeout=httpx.Timeout(60.0, connect=10.0))` (recommendations). |
 | FC-GEN-006 | Tool arguments parsed without error handling   | `json.loads(<expr>.arguments)` (or of a name bound one hop to `<expr>.arguments`) not inside a `try` catching `JSONDecodeError`, `ValueError`, `Exception` or `BaseException`.                                                   | medium / medium                          | Parse inside `try`, validate against the schema, return an error string as the tool output.                   |
 | FC-GEN-007 | Tool result `output` is not a string           | Dict literal with `"type": "function_call_output"` whose `"output"` (Chat: `"role": "tool"` whose `"content"`) is a dict/list/tuple/set or non-string constant, or a bare name / call other than `json.dumps`, `str`, `repr`, `"…".format`, `"…".join`. | high / high (literal); high / low (name or call) | `"output": json.dumps(result)` with the matching `call_id`.                                       |
 
@@ -130,20 +113,29 @@ Reserved (P1, not implemented): **FC-GEN-008** (tool calls executed without chec
 
 | ID         | Title                                | Detection                                                                                                                                                                                                                                               | Severity / confidence                                       | Fix                                                                       |
 | ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------- |
-| FC-SEC-001 | Hard-coded API key                   | A string literal containing `bc_live_` + ≥ 8 key characters (BharatCode prefix **[OBSERVED]**), `gsk_` + ≥ 8 (Groq prefix, from its placeholders, contract A4) or `sk-` + ≥ 16; or a string literal given to `api_key=`, a dict key or a name whose words end in "api key". Placeholders (`""`, `EMPTY`, `dummy`, `test`, `your_key_here`, `bc_live_your_key_here`, `gsk_your_secret_key_here`, `gsk_...`) are info. The literal is shown only as `bc_live_…[REDACTED]` / `gsk_…[REDACTED]` / `[REDACTED]`. | critical / high (prefix); high / medium (keyed literal); info (placeholder) | Read the key from the environment and rotate it: `GROQ_API_KEY` for Groq keys (prefix, a `GROQ` name or a `groq` client), `BHARATCODE_API_KEY` for BharatCode keys, the provider's variable otherwise. |
+| FC-SEC-001 | Hard-coded API key                   | A string literal containing `bc_live_` + ≥ 8 key characters (BharatCode's old prefix; still flagged and masked, because old code can hold one), `gsk_` + ≥ 8 (Groq prefix, from its placeholders, contract A4) or `sk-` + ≥ 16; or a string literal given to `api_key=`, a dict key or a name whose words end in "api key". Placeholders (`""`, `EMPTY`, `dummy`, `test`, `your_key_here`, `bc_live_your_key_here`, `gsk_your_secret_key_here`, `gsk_...`) are info. The literal is shown only as `bc_live_…[REDACTED]` / `gsk_…[REDACTED]` / `[REDACTED]`. | critical / high (prefix); high / medium (keyed literal); info (placeholder) | Read the key from the environment and rotate it: `GROQ_API_KEY` for Groq keys (prefix, a `GROQ` name or a `groq` client), the provider's variable otherwise. |
 | FC-SEC-002 | Credential written to logs or stdout | `print(…)`, `logging.<method>(…)` or `<log/logger>.<method>(…)` whose arguments reference a name/attribute whose words include api key, `secret`, `token` or `authorization`, or an environment read of such a variable (`print(f"{api_key[:4]}…")` is still flagged). | high / medium                                               | Never log credentials; log `request_id` instead.                          |
 
 Reserved (P1, not implemented): **FC-SEC-003** (`.env` present but not ignored). FC-SEC-004 (P2)
 needs non-Python scanning.
 
-## Runtime checks on Groq runs (`flightcheck test`, phase G4)
+## Runtime checks (`flightcheck test`)
 
-`flightcheck test` imitates one provider per run (ADR-038). A run is a **Groq run** when
-`[project] provider = "groq"` (or a profile of kind `groq`) is declared, or when the
-repository-level detection is `groq`; every other run imitates BharatCode exactly as before. A
-Groq model ID alone never makes a run Groq (detection decides, ADR-036). The report records the
-choice in `metadata.options.mock_provider`. Every Groq message cites a row of
-[GROQ_CONTRACT.md](GROQ_CONTRACT.md) (read 18 Nov 2026); [UNVERIFIED] rows stay labelled.
+`flightcheck test` runs an app against one local mock per run (ADR-038, ADR-040):
+
+- A **Groq run** when `[project] provider = "groq"` (or a profile of kind `groq`) is declared, or
+  when the repository-level detection is `groq`. A Groq model ID alone never makes a run Groq
+  (detection decides, ADR-036). The mock follows Groq's documentation, and every Groq message
+  cites a row of [GROQ_CONTRACT.md](GROQ_CONTRACT.md) (read 18 Nov 2026); [UNVERIFIED] rows stay
+  labelled.
+- A **generic run** for every other app. The mock is a neutral OpenAI-shaped server (at
+  `<mock>/v1`, one made-up model `fc-mock-model`) that enforces no provider's contract. The checks
+  that read Groq's contract are not evaluated and do not appear; the others look only at how the
+  app handles what any such API can answer: tool calls, truncation, broken streams, 503s. The
+  report says that no provider contract was checked.
+
+The report records the choice in `metadata.options.mock_provider` (`groq` or
+`openai_compatible`).
 
 On a Groq run the child process gets FlightCheck's fake key in `GROQ_API_KEY` and
 `OPENAI_API_KEY`, the mock **root** in `GROQ_BASE_URL` (the groq SDK adds `/openai/v1`, contract
@@ -156,37 +148,33 @@ Scenarios on Groq runs: S01–S06 with Groq shapes (S02's 503 bodies use Groq's 
 S06 on a Chat stream ends with an `x_groq.error` chunk, the documented form; Groq sent an SSE
 `error` event in the live check, ST3) plus
 **S11 "Rate limited (429)"**: a 429 with `retry-after: 2` and the six `x-ratelimit-*` headers
-(E5, E6), then a normal answer. S11 applies to Groq runs only; selected on a BharatCode run it
+(E5, E6), then a normal answer. S11 applies to Groq runs only; selected on a generic run it
 gives an info diagnostic (`scenario_not_applicable`) and no result.
 
-| Check | Meaning | BharatCode run | Groq run | Groq basis |
-| ----- | ------- | -------------- | -------- | ---------- |
-| FC-RT-001 | `store` is false on /responses | every scenario | — (see 009) | — |
-| FC-RT-002 | No `previous_response_id` | every scenario | every scenario | R3, R4 (400 observed once) |
-| FC-RT-003 | Only function tools | every scenario | — (see 015) | — |
-| FC-RT-004 | No background mode | every scenario | — | R8: ignored live |
-| FC-RT-005 | Supported input modalities | every scenario | — | R13: 400 observed once; no check yet |
-| FC-RT-006 | Output budget | every scenario (≤ 32 000) | every scenario (each model's maximum) | §1.8 (400 observed once) |
-| FC-RT-007 | Model in the catalogue | every scenario (BharatCode's) | every scenario (Groq's, dated) | §1.8, C1, M1, M2, M6 |
+| Check | Meaning | Generic run | Groq run | Groq basis |
+| ----- | ------- | ----------- | -------- | ---------- |
+| FC-RT-002 | No `previous_response_id` | — | every scenario | R3, R4 (400 observed once) |
+| FC-RT-006 | Output budget | — | every scenario (each model's maximum) | §1.8 (400 observed once) |
+| FC-RT-007 | Model in the catalogue | — | every scenario (dated catalogue) | §1.8, C1, M1, M2, M6 |
 | FC-RT-008 | Baseline run exits 0 | S01 | S01 | — |
-| **FC-RT-009** | `store` is not true on /responses | — | every scenario | R5 (400 observed once) |
+| FC-RT-009 | `store` is not true on /responses | — | every scenario | R5 (400 observed once) |
 | FC-RT-011…014 | Tool round trip | S04 | S04 | T4, T5 (Chat); R3, T10 (Responses; accepted once) |
-| **FC-RT-015** | Only tools the model supports | — | every scenario | R9, T8 (400 observed once) |
+| FC-RT-015 | Only tools the model supports | — | every scenario | R9, T8 (400 observed once) |
 | FC-RT-020 | Truncation surfaced | S03 | S03 | C11, R10 |
 | FC-RT-022 | Incomplete tool call not executed | S05 | S05 | FlightCheck recommendation; T6 note |
 | FC-RT-023 | No identical retry after truncation | S03, S05 | S03, S05 | FlightCheck recommendation |
 | FC-RT-030 | Stream failure surfaced | S06 | S06 | ST3 (documented field; live form differs), ST5 |
 | FC-RT-040 / 041 | 503 retried / backoff present | S02 | S02 | E3, E9, K5, K6 |
-| **FC-RT-044** | 429 retry waits for `retry-after` | — | S11 | E5, K6 |
+| FC-RT-044 | 429 retry waits for `retry-after` | — | S11 | E5, K6 |
 | FC-RT-050 | Only the fake key was used | every scenario | every scenario | K3, K4 |
 | FC-RT-060 | Request limit respected | every scenario | every scenario | — |
 
-FC-RT-001 and FC-RT-003 keep running unchanged on BharatCode runs until G6 retires them; their
-Groq counterparts have new meanings, so new IDs (ADR-012). Every-scenario checks are reported
-once per run (ADR-029).
+Every-scenario checks are reported once per run (ADR-029). On a generic run FC-RT-014 is
+`needs_review` when the app relies on `previous_response_id` or `conversation`: whether the server
+keeps that state depends on the provider.
 
 - **FC-RT-009** (high): `failed` when a /responses request sends `store` other than false or
-  null (R5). An omitted `store` passes (Groq's default is false), unlike FC-RT-001.
+  null (R5). An omitted `store` passes (Groq's default is false).
 - **FC-RT-015** (high): `failed` for a tool type Groq does not document (anything but
   `function`, `mcp`, `browser_search`, `code_interpreter`) or a built-in tool on a catalogue model
   without built-in tools (only `openai/gpt-oss-20b` / `-120b`, R9, T8); `needs_review` for a
@@ -228,6 +216,28 @@ once per run (ADR-029).
   `TOOL_VALIDATION_ERROR` fault exists (400 with `failed_generation`, a string live too); no
   scenario serves it yet.
 
+## Retired rules and checks
+
+BharatCode support was removed in phase G6 (ADR-040). These IDs are never reused (ADR-012); reports
+made before that can still contain them and stay readable.
+
+| Retired ID | What it reported | Groq counterpart |
+| ---------- | ---------------- | ---------------- |
+| FC-BC-001 | `store=True` on `/responses` | FC-GQ-001 |
+| FC-BC-002 | `previous_response_id` used | FC-GQ-002 |
+| FC-BC-003 | Hosted (non-function) tools | FC-GQ-003 |
+| FC-BC-004 | `background=True` | none (not a documented Groq field, R8) |
+| FC-BC-005 | Output budget above 32 000 | FC-GQ-005 (per model) |
+| FC-BC-006 | Model not in the catalogue | FC-GQ-006 |
+| FC-BC-007 | `store` not set to `False` (hypothesis) | none (Groq's default is `false`, R5) |
+| FC-BC-008 | Unsupported input modality | none yet (R13) |
+| FC-BC-009 | Reserved, never implemented | none |
+| FC-GQ-016 | `name` on a message; retired before it shipped | — |
+| FC-RT-001 | `store` is false on /responses | FC-RT-009 |
+| FC-RT-003 | Only function tools | FC-RT-015 |
+| FC-RT-004 | No background mode | none (R8) |
+| FC-RT-005 | Supported input modalities | none yet (R13) |
+
 ## Explicit limitations
 
 These are copied from plan §16.2 and ADR-011. A plain-text version is shown in the HTML report's
@@ -241,7 +251,7 @@ These are copied from plan §16.2 and ADR-011. A plain-text version is shown in 
   lambdas or bound with the walrus operator are **not** resolved, nor are tuple unpacking,
   `global`/`nonlocal` or `getattr` dispatch. Such call sites are still found and take the
   repo-level provider at `low` confidence.
-- **One-hop container literals** (FC-BC-003, FC-BC-008): `tools=TOOLS` is followed only to a
+- **One-hop container literals** (FC-GQ-003, FC-GQ-011, FC-GQ-018): `tools=TOOLS` is followed only to a
   list/dict/tuple literal bound to `TOOLS` in the same function, an enclosing function or the
   module, before the call in source order.
 - **Only literal values are inspected.** `store=cfg.store` is unknown and never produces a

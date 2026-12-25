@@ -23,7 +23,7 @@ SCHEMA = {
 RESPONSES_TOOL = {"type": "function", "name": "get_weather", "parameters": SCHEMA, "strict": True}
 CHAT_TOOL = {"type": "function", "function": {"name": "get_weather", "parameters": SCHEMA}}
 MESSAGES = [{"role": "user", "content": "Weather in Delhi?"}]
-MODEL = "qwen-3.8-27b"
+MODEL = "fc-test-model"
 
 
 def step(action: MockAction, **params: object) -> MockStep:
@@ -103,7 +103,7 @@ def test_chat_tool_call(run) -> None:  # type: ignore[no-untyped-def]
 
 def test_models_list(run) -> None:  # type: ignore[no-untyped-def]
     sdk, _ = run()
-    assert [m.id for m in sdk.models.list()] == ["deepseek-v4.1-flash", "qwen-3.8-27b"]
+    assert [m.id for m in sdk.models.list()] == ["fc-mock-model"]
 
 
 @pytest.mark.parametrize("action", [MockAction.OK_TEXT, MockAction.KEEPALIVE_STREAM])
@@ -183,14 +183,15 @@ def test_chat_stream_fail_after_ends_without_finish(run) -> None:  # type: ignor
 
 
 def test_sdk_errors(run) -> None:  # type: ignore[no-untyped-def]
-    sdk, _ = run(step(MockAction.HTTP_ERROR, status=503))
+    sdk, server = run(step(MockAction.HTTP_ERROR, status=503))
     with pytest.raises(openai.InternalServerError) as busy:
         sdk.responses.create(model=MODEL, input="hi", store=False)
     assert busy.value.status_code == 503
     assert busy.value.response.headers["x-request-id"] == "fc_mock_1"
+    groq = openai.OpenAI(base_url=server.groq_base_url, api_key="unused", max_retries=0)
     with pytest.raises(openai.BadRequestError) as bad:
-        sdk.responses.create(model=MODEL, input="hi", store=True)
-    assert bad.value.code == "unsupported_parameter"
+        groq.responses.create(model=MODEL, input="hi", store=True)
+    assert "store" in bad.value.message
     # The SDK always sends a bearer token; another scheme counts as "missing" for the mock.
     nokey = openai.OpenAI(
         base_url=sdk.base_url,

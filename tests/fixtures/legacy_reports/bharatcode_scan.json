@@ -1,0 +1,262 @@
+{
+  "metadata": {
+    "schema_version": "1.0",
+    "tool_version": "0.1.0",
+    "generated_at": "2026-12-25T08:47:52.924911Z",
+    "command": "scan",
+    "options": {
+      "provider": "auto",
+      "rules": null,
+      "min_severity": "info"
+    },
+    "python_version": "3.12.14",
+    "platform": "darwin",
+    "mock_fidelity": "n/a"
+  },
+  "repo": {
+    "root_name": "legacy_app",
+    "python_files_scanned": 1,
+    "files_skipped": {},
+    "total_bytes_scanned": 1469
+  },
+  "providers_detected": [
+    {
+      "provider": "bharatcode",
+      "confidence": "high",
+      "location": {
+        "path": "main.py",
+        "line": 15,
+        "column": 9,
+        "end_line": 19
+      },
+      "signals": [
+        "base_url read from env var BHARATCODE_BASE_URL",
+        "api_key read from env var BHARATCODE_API_KEY"
+      ]
+    },
+    {
+      "provider": "bharatcode",
+      "confidence": "high",
+      "location": {
+        "path": "main.py",
+        "line": 24,
+        "column": 16,
+        "end_line": 26
+      },
+      "signals": [
+        "base_url read from env var BHARATCODE_BASE_URL",
+        "api_key read from env var BHARATCODE_API_KEY"
+      ]
+    },
+    {
+      "provider": "bharatcode",
+      "confidence": "high",
+      "location": {
+        "path": "main.py",
+        "line": 27,
+        "column": 20,
+        "end_line": 32
+      },
+      "signals": [
+        "base_url read from env var BHARATCODE_BASE_URL",
+        "api_key read from env var BHARATCODE_API_KEY"
+      ]
+    },
+    {
+      "provider": "bharatcode",
+      "confidence": "high",
+      "location": {
+        "path": ".",
+        "line": 0,
+        "column": 0,
+        "end_line": null
+      },
+      "signals": [
+        "base_url read from env var BHARATCODE_BASE_URL",
+        "api_key read from env var BHARATCODE_API_KEY"
+      ]
+    }
+  ],
+  "capability_profile": null,
+  "findings": [
+    {
+      "id": "f-6f927dc9ef",
+      "rule_id": "FC-BC-001",
+      "title": "store=True on /responses",
+      "kind": "static",
+      "verification": "static",
+      "severity": "high",
+      "confidence": "high",
+      "message": "store=True on /responses: BharatCode documents store:true as unsupported (HTTP 400); requests from this call site will be rejected.",
+      "location": {
+        "path": "main.py",
+        "line": 24,
+        "column": 16,
+        "end_line": 26
+      },
+      "evidence": [
+        {
+          "type": "source",
+          "location": {
+            "path": "main.py",
+            "line": 24,
+            "column": 16,
+            "end_line": 26
+          },
+          "exchange_seq": null,
+          "excerpt": "first = client.responses.create(\n    model=MODEL, input=question, previous_response_id=saved_response_id, store=True\n)",
+          "note": ""
+        },
+        {
+          "type": "documentation",
+          "location": null,
+          "exchange_seq": null,
+          "excerpt": "",
+          "note": "Documented at https://bharatcode.ai/build"
+        }
+      ],
+      "remediation": "Set store=False and replay the conversation history in `input` on each request.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": null
+    },
+    {
+      "id": "f-33ccdd70f6",
+      "rule_id": "FC-BC-002",
+      "title": "previous_response_id used",
+      "kind": "static",
+      "verification": "static",
+      "severity": "high",
+      "confidence": "medium",
+      "message": "previous_response_id parameter passed: BharatCode's Responses API is stateless and documents previous_response_id as unsupported (HTTP 400).",
+      "location": {
+        "path": "main.py",
+        "line": 24,
+        "column": 16,
+        "end_line": 26
+      },
+      "evidence": [
+        {
+          "type": "source",
+          "location": {
+            "path": "main.py",
+            "line": 24,
+            "column": 16,
+            "end_line": 26
+          },
+          "exchange_seq": null,
+          "excerpt": "first = client.responses.create(\n    model=MODEL, input=question, previous_response_id=saved_response_id, store=True\n)",
+          "note": ""
+        },
+        {
+          "type": "documentation",
+          "location": null,
+          "exchange_seq": null,
+          "excerpt": "",
+          "note": "Documented at https://bharatcode.ai/build"
+        }
+      ],
+      "remediation": "Remove previous_response_id; send the prior turns and the prior `output` items in `input`.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": null
+    },
+    {
+      "id": "f-07171b1d4a",
+      "rule_id": "FC-BC-001",
+      "title": "store=True on /responses",
+      "kind": "static",
+      "verification": "static",
+      "severity": "high",
+      "confidence": "high",
+      "message": "store=True on /responses: BharatCode documents store:true as unsupported (HTTP 400); requests from this call site will be rejected.",
+      "location": {
+        "path": "main.py",
+        "line": 27,
+        "column": 20,
+        "end_line": 32
+      },
+      "evidence": [
+        {
+          "type": "source",
+          "location": {
+            "path": "main.py",
+            "line": 27,
+            "column": 20,
+            "end_line": 32
+          },
+          "exchange_seq": null,
+          "excerpt": "follow_up = client.responses.create(\n    model=MODEL,\n    input=\"Now answer again in one sentence.\",\n    previous_response_id=first.id,\n    store=True,\n)",
+          "note": ""
+        },
+        {
+          "type": "documentation",
+          "location": null,
+          "exchange_seq": null,
+          "excerpt": "",
+          "note": "Documented at https://bharatcode.ai/build"
+        }
+      ],
+      "remediation": "Set store=False and replay the conversation history in `input` on each request.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": null
+    },
+    {
+      "id": "f-6a340980e1",
+      "rule_id": "FC-BC-002",
+      "title": "previous_response_id used",
+      "kind": "static",
+      "verification": "static",
+      "severity": "high",
+      "confidence": "medium",
+      "message": "previous_response_id parameter passed: BharatCode's Responses API is stateless and documents previous_response_id as unsupported (HTTP 400).",
+      "location": {
+        "path": "main.py",
+        "line": 27,
+        "column": 20,
+        "end_line": 32
+      },
+      "evidence": [
+        {
+          "type": "source",
+          "location": {
+            "path": "main.py",
+            "line": 27,
+            "column": 20,
+            "end_line": 32
+          },
+          "exchange_seq": null,
+          "excerpt": "follow_up = client.responses.create(\n    model=MODEL,\n    input=\"Now answer again in one sentence.\",\n    previous_response_id=first.id,\n    store=True,\n)",
+          "note": ""
+        },
+        {
+          "type": "documentation",
+          "location": null,
+          "exchange_seq": null,
+          "excerpt": "",
+          "note": "Documented at https://bharatcode.ai/build"
+        }
+      ],
+      "remediation": "Remove previous_response_id; send the prior turns and the prior `output` items in `input`.",
+      "doc_url": "https://bharatcode.ai/build",
+      "provider": "bharatcode",
+      "check_ref": null
+    }
+  ],
+  "scenarios": [],
+  "diagnostics": [],
+  "ai_suggestions": [],
+  "summary": {
+    "findings_by_severity": {
+      "high": 4
+    },
+    "findings_by_kind": {
+      "static": 4
+    },
+    "checks_by_status": {},
+    "checks_by_verification": {},
+    "ai_suggestions": 0,
+    "highest_severity": "high"
+  }
+}

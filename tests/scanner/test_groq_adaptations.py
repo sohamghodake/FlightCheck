@@ -1,7 +1,8 @@
 """Provider-neutral rules on Groq call sites (contract §4.3, phase G3, ADR-037).
 
 IDs and meanings are unchanged (ADR-012); only text, remediation and documentation links cite
-Groq on call sites classified ``groq``. Non-Groq call sites keep their previous wording.
+Groq on call sites classified ``groq``. Other call sites get neutral wording and no link
+(ADR-040).
 """
 
 from __future__ import annotations
@@ -60,20 +61,18 @@ def test_openai_client_on_groq_keeps_low_and_cites_the_openai_default(tmp_path: 
     finding = _one(_scan(tmp_path, source), "FC-GEN-005")
     assert finding.severity.value == "low"
     assert "OpenAI SDK default is 10 minutes" in finding.message
-    assert "contract ST5" in finding.message and "BharatCode" not in finding.message
+    assert "contract ST5" in finding.message
 
 
-def test_bharatcode_client_message_is_unchanged(tmp_path: Path) -> None:
-    source = (
-        "from openai import OpenAI\nc = OpenAI(base_url='https://bharatcode.ai/api/model/v1')\n"
-    )
+def test_other_client_gets_a_neutral_message(tmp_path: Path) -> None:
+    source = "from openai import OpenAI\nc = OpenAI(base_url='https://llm.example.net/v1')\n"
     finding = _one(_scan(tmp_path, source), "FC-GEN-005")
     assert finding.message == (
         "`openai.OpenAI` client created without `timeout=` and no `.with_options(timeout=...)` "
-        "in this file: the OpenAI SDK default is 10 minutes [VERIFIED] and BharatCode requests "
-        "may queue [VERIFIED], so set an explicit, deliberate timeout."
+        "in this file: the OpenAI SDK default is 10 minutes [VERIFIED], so set an explicit, "
+        "deliberate timeout."
     )
-    assert finding.doc_url == "https://bharatcode.ai/build"
+    assert finding.doc_url is None
 
 
 def test_httpx_client_no_longer_claims_the_openai_default(tmp_path: Path) -> None:
@@ -84,9 +83,9 @@ def test_httpx_client_no_longer_claims_the_openai_default(tmp_path: Path) -> Non
 # --- FC-GEN-001…004 --------------------------------------------------------------------------
 
 GROQ_HEAD = "from groq import Groq\nclient = Groq(timeout=60.0)\n"
-BC_HEAD = (
+OTHER_HEAD = (
     "from openai import OpenAI\n"
-    "client = OpenAI(base_url='https://bharatcode.ai/api/model/v1', timeout=300.0)\n"
+    "client = OpenAI(base_url='https://llm.example.net/v1', timeout=300.0)\n"
 )
 
 
@@ -99,12 +98,13 @@ def test_gen_004_on_groq_cites_429_and_x_groq_id(tmp_path: Path) -> None:
     assert (finding.severity.value, finding.confidence.value) == ("medium", "medium")
 
 
-def test_gen_004_on_bharatcode_is_unchanged(tmp_path: Path) -> None:
-    source = f"{BC_HEAD}def ask(m):\n    return client.chat.completions.create(messages=m)\n"
+def test_gen_004_elsewhere_is_neutral(tmp_path: Path) -> None:
+    source = f"{OTHER_HEAD}def ask(m):\n    return client.chat.completions.create(messages=m)\n"
     finding = _one(_scan(tmp_path, source), "FC-GEN-004")
-    assert "a 503 (model busy), timeout or 4xx error may crash the app." in finding.message
-    assert "on 503 back off" in finding.remediation
-    assert finding.doc_url == "https://bharatcode.ai/build"
+    assert "a 429 (rate limit), 503, timeout or other 4xx error may crash" in finding.message
+    assert "Groq" not in finding.message + finding.remediation
+    assert "on 429 and 503 back off" in finding.remediation
+    assert finding.doc_url is None
 
 
 def test_gen_001_and_002_remediation_on_groq(tmp_path: Path) -> None:
@@ -160,17 +160,17 @@ def test_gen_006_and_007_cite_groq_in_groq_files(tmp_path: Path) -> None:
     report = _scan(tmp_path, GROQ_HEAD + TOOL_LOOP)
     gen6, gen7 = _one(report, "FC-GEN-006"), _one(report, "FC-GEN-007")
     assert "failed_generation" in gen6.remediation
-    assert "contract T5" in gen7.message and "BharatCode" not in gen7.message
+    assert "contract T5" in gen7.message
     assert (
         gen7.doc_url == gen6.doc_url == "https://console.groq.com/docs/tool-use/local-tool-calling"
     )
 
 
-def test_gen_006_and_007_keep_bharatcode_wording_elsewhere(tmp_path: Path) -> None:
-    report = _scan(tmp_path, BC_HEAD + TOOL_LOOP)
+def test_gen_006_and_007_are_neutral_elsewhere(tmp_path: Path) -> None:
+    report = _scan(tmp_path, OTHER_HEAD + TOOL_LOOP)
     gen6, gen7 = _one(report, "FC-GEN-006"), _one(report, "FC-GEN-007")
     assert "failed_generation" not in gen6.remediation and gen6.doc_url is None
-    assert "BharatCode requires a string tool output" in gen7.message
+    assert "a string tool output is the OpenAI convention" in gen7.message
 
 
 # --- FC-SEC-001 ------------------------------------------------------------------------------
@@ -216,7 +216,7 @@ def test_short_gsk_values_are_not_keys(tmp_path: Path) -> None:
             "info",
             "GROQ_API_KEY",
         ),
-        (f"KEY = '{BC_KEY}'\n", "critical", "BHARATCODE_API_KEY"),
+        (f"KEY = '{BC_KEY}'\n", "critical", None),
         ("OPENAI_API_KEY = 'abc12345'\n", "high", None),
     ],
 )
@@ -228,7 +228,6 @@ def test_sec_001_remediation_follows_the_key_provider(
     if env_name is None:
         assert "GROQ_API_KEY" in finding.remediation  # the neutral example
         assert "provider's API-key" in finding.remediation
-        assert "BHARATCODE" not in finding.remediation
     else:
         assert env_name in finding.remediation
 

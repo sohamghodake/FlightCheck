@@ -15,10 +15,11 @@ runtime's check catalogue: the orchestrator injects ``{check_id: (title, remedia
 the run's provider since G5).
 
 Each group also records the provider contract it is checked against (``Group.contract``,
-ADR-039): ``groq`` for ``FC-GQ-*`` rules, for findings on call sites classified ``groq``, and
-for other instances (checks, provider-neutral findings without a provider) when the report
-itself is a Groq one (:func:`checked_provider`); ``bharatcode`` otherwise. It picks the contract
-excerpts and is never sent as a field of its own.
+ADR-039, ADR-040): ``groq`` for ``FC-GQ-*`` rules, for findings on call sites classified
+``groq``, and for other instances (checks, provider-neutral findings without a provider) when the
+report itself is a Groq one (:func:`checked_provider`); ``none`` otherwise, which gets no contract
+excerpts. It is never sent as a field of its own. A report made for BharatCode, whose support was
+removed, is still explained from its own texts, with a note (:data:`LEGACY_NOTE`).
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from flightcheck.core.config import REMOVED_PROVIDER, REMOVED_PROVIDER_MESSAGE
 from flightcheck.core.errors import PathOutsideRootError
 from flightcheck.core.models import (
     CheckResult,
@@ -42,7 +44,7 @@ from flightcheck.core.paths import resolve_inside
 from flightcheck.diagnostics.sanitize import Sanitizer
 
 ContextLevel = Literal["metadata", "snippets"]
-Contract = Literal["bharatcode", "groq"]
+Contract = Literal["none", "groq"]
 
 INSTANCES_PER_GROUP = 3
 SNIPPET_RADIUS = 8
@@ -54,8 +56,20 @@ MAX_SOURCE_BYTES = 2 * 1024 * 1024
 
 CheckCatalogue = Mapping[str, tuple[str, str]]  # check_id -> (title, remediation)
 
+LEGACY_NOTE = (
+    f"{REMOVED_PROVIDER_MESSAGE}, and this report was made for it: its findings are explained "
+    "from the report's own texts, without contract excerpts. Scan or test the app again to "
+    "check it as it is now."
+)
+RETIRED_CHECK_REMEDIATION = (
+    "This check no longer exists in FlightCheck. Run flightcheck test again to check the app "
+    "with the current checks."
+)
+
 __all__ = [
     "INSTANCES_PER_GROUP",
+    "LEGACY_NOTE",
+    "RETIRED_CHECK_REMEDIATION",
     "Contract",
     "CheckCatalogue",
     "ContextLevel",
@@ -63,6 +77,7 @@ __all__ = [
     "Instance",
     "Selection",
     "checked_provider",
+    "is_legacy_report",
     "select",
 ]
 
@@ -118,7 +133,7 @@ class Group:
     remediation: str
     total: int  # instances in the report (only the first 3 are sent)
     instances: list[Instance] = field(default_factory=list)
-    contract: Contract = "bharatcode"  # which provider contract the excerpts come from
+    contract: Contract = "none"  # which provider contract the excerpts come from
 
     @property
     def instance_ids(self) -> list[str]:
@@ -164,11 +179,21 @@ class Selection:
 def checked_provider(report: Report) -> Contract:
     """``groq`` when the report checks Groq as a whole: a ``test`` run on the Groq mock
     (``metadata.options.mock_provider``, ADR-038) or a ``scan --provider groq``; otherwise
-    ``bharatcode`` (every report before G4)."""
+    ``none``: no provider contract to quote (ADR-040)."""
     options = report.metadata.options
     if options.get("mock_provider") == "groq" or options.get("provider") == "groq":
         return "groq"
-    return "bharatcode"
+    return "none"
+
+
+def is_legacy_report(report: Report) -> bool:
+    """A report made before phase G6 that names BharatCode as a provider (ADR-040)."""
+    options = report.metadata.options
+    return (
+        REMOVED_PROVIDER in (options.get("mock_provider"), options.get("provider"))
+        or any(d.provider == REMOVED_PROVIDER for d in report.providers_detected)
+        or any(f.provider == REMOVED_PROVIDER for f in report.findings)
+    )
 
 
 def _contract_for(group: Group, report_provider: Contract) -> Contract:
@@ -176,7 +201,7 @@ def _contract_for(group: Group, report_provider: Contract) -> Contract:
         return "groq"
     providers = {instance.provider for instance in group.instances if instance.provider}
     if providers:
-        return "groq" if "groq" in providers else "bharatcode"
+        return "groq" if "groq" in providers else "none"
     return report_provider
 
 
@@ -298,7 +323,9 @@ def select(
             )
             if not wanted:
                 continue
-            title, remediation = catalogue.get(check.check_id, (check.check_id, ""))
+            title, remediation = catalogue.get(
+                check.check_id, (check.check_id, RETIRED_CHECK_REMEDIATION if catalogue else "")
+            )
             group = group_for(check.check_id, title, check.severity, remediation)
             group.total += 1
             if len(group.instances) < INSTANCES_PER_GROUP:
@@ -316,6 +343,8 @@ def select(
     ordered = sorted(groups.values(), key=lambda g: (-g.severity.rank, -g.total, g.rule_id))
     kept = ordered[:max_groups]
     selection = Selection(level=level, groups=kept, dropped_groups=len(ordered) - len(kept))
+    if kept and is_legacy_report(report):
+        selection.notes.append(LEGACY_NOTE)
     if level == "snippets":
         _add_snippets(selection, repo_path, sanitizer)
         _add_traffic(selection, report, checks_by_instance, sanitizer)

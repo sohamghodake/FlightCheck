@@ -19,10 +19,10 @@ TOML_VALUE = "fcleak" + "tomlvalue000009"  # matches no redaction pattern on pur
 runner = CliRunner()
 
 PLACEMENTS = {
-    "provider api_key": f'[providers.bharatcode]\napi_key = "{TOML_VALUE}"\n',
-    "provider token": f'[providers.bharatcode]\ntoken = "{TOML_VALUE}"\n',
+    "provider api_key": f'[providers.groq]\napi_key = "{TOML_VALUE}"\n',
+    "provider token": f'[providers.groq]\ntoken = "{TOML_VALUE}"\n',
     "explain secret": f'[explain]\nclient_secret = "{TOML_VALUE}"\n',
-    "nested password": f'[providers.mine]\nkind = "bharatcode"\nbase_url = "https://x"\n'
+    "nested password": f'[providers.mine]\nkind = "groq"\nbase_url = "https://x"\n'
     f'password = "{TOML_VALUE}"\n',
 }
 
@@ -75,6 +75,6 @@ def test_every_command_refuses_a_key_in_flightcheck_toml(
 
 
 def test_api_key_env_names_are_allowed(tmp_path: Path) -> None:
-    root = _project(tmp_path, '[providers.bharatcode]\napi_key_env = "MY_KEY_VAR"\n')
+    root = _project(tmp_path, '[providers.groq]\napi_key_env = "MY_KEY_VAR"\n')
     result = runner.invoke(app, ["scan", str(root), "--output", str(tmp_path / "o")])
     assert result.exit_code == 0, result.output

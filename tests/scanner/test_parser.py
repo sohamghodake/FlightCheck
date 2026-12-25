@@ -31,7 +31,7 @@ def test_import_module_alias(repo):
     assert client.target == "client"
     assert client.scope == "<module>"
     assert client.kwargs == {
-        "base_url": "https://bharatcode.ai/api/model/v1",
+        "base_url": "https://api.groq.com/openai/v1",
         "timeout": 30,
         "max_retries": 2,
     }
@@ -42,7 +42,7 @@ def test_import_module_alias(repo):
     assert call.binding is client
     assert call.resolution == "module"
     assert call.function == "ask"
-    assert call.params["model"] == "qwen-3.8-27b"
+    assert call.params["model"] == "openai/gpt-oss-20b"
     assert call.params["store"] is False
     assert isinstance(call.params["input"], Unknown)
 
@@ -51,7 +51,7 @@ def test_from_import_alias_and_unknown_flag(repo):
     f = repo.file("from_import_alias.py")
     assert f.imports["C"] == "openai.OpenAI"
     (client,) = f.clients
-    assert client.env_kwargs == {"api_key": "BHARATCODE_API_KEY"}
+    assert client.env_kwargs == {"api_key": "GROQ_API_KEY"}
     (call,) = f.call_sites
     assert call.kind == "chat.completions.create"
     assert call.endpoint == "chat.completions"
@@ -65,7 +65,7 @@ def test_self_client_and_try_detection(repo):
     (client,) = f.clients
     assert client.target == "self.client"
     assert client.class_name == "Agent"
-    assert client.env_kwargs == {"base_url": "BHARATCODE_BASE_URL"}
+    assert client.env_kwargs == {"base_url": "GROQ_BASE_URL"}
     protected, unprotected = f.call_sites
     assert protected.resolution == unprotected.resolution == "class_attr"
     assert protected.binding is client and unprotected.binding is client
@@ -93,9 +93,9 @@ def test_raw_http_posts(repo):
     responses, chat = f.call_sites
     assert responses.kind == chat.kind == "http.post"
     assert responses.endpoint == "responses"
-    assert responses.url == "https://bharatcode.ai/api/model/v1/responses"
+    assert responses.url == "https://api.groq.com/openai/v1/responses"
     assert responses.params == {
-        "model": "qwen-3.8-27b",
+        "model": "openai/gpt-oss-20b",
         "input": Unknown("payload_input"),
         "stream": False,
     }
@@ -114,13 +114,13 @@ def test_route_decorator_post_is_not_an_api_call_phase9():
         "import httpx2\n"
         "from fastapi import FastAPI\n"
         "app = FastAPI()\n"
-        "base = '/api/model/v1'\n"
+        "base = '/openai/v1'\n"
         "@app.post(f'{base}/responses')\n"
         "async def responses(request):\n"
         "    return await handle(request)\n"
         "@app.post('/v1/chat/completions')\n"
         "def chat(request):\n"
-        "    return httpx2.post('https://bharatcode.ai/api/model/v1/responses', json={})\n"
+        "    return httpx2.post('https://api.groq.com/openai/v1/responses', json={})\n"
     )
     f = parse_source(source, "routes.py")
     (call,) = f.call_sites  # only the real request inside the handler
@@ -132,8 +132,8 @@ def test_route_decorator_post_is_not_an_api_call_phase9():
 def test_env_reads(repo):
     reads = {(r.name, r.kind, r.has_default) for r in repo.file("env_reads.py").env_reads}
     assert reads == {
-        ("BHARATCODE_API_KEY", "environ_subscript", False),
-        ("BHARATCODE_BASE_URL", "environ_get", True),
+        ("GROQ_API_KEY", "environ_subscript", False),
+        ("GROQ_BASE_URL", "environ_get", True),
         ("LLM_MODEL", "getenv", False),
         ("REGION", "environ_get", False),
         ("DEBUG", "getenv", True),
@@ -253,12 +253,12 @@ def test_rebinding_picks_latest_before_call():
         "def f():\n"
         "    client = OpenAI()\n"
         "    client.responses.create(model='a')\n"
-        "    client = OpenAI(base_url='https://bharatcode.ai/api/model/v1')\n"
+        "    client = OpenAI(base_url='https://api.groq.com/openai/v1')\n"
         "    client.responses.create(model='b')\n"
     )
     first, second = parse_source(src, "r.py").call_sites
     assert "base_url" not in first.binding.kwargs
-    assert second.binding.kwargs["base_url"].startswith("https://bharatcode.ai")
+    assert second.binding.kwargs["base_url"].startswith("https://api.groq.com")
 
 
 def test_self_binding_defined_after_use_and_class_body_attr():

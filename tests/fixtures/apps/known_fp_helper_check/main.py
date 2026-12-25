@@ -12,12 +12,12 @@ import sys
 import openai
 from openai import OpenAI
 
-MODEL = "qwen-3.8-27b"
+MODEL = "openai/gpt-oss-20b"
 
 client = OpenAI(
-    base_url=os.environ["BHARATCODE_BASE_URL"],
-    api_key=os.environ["BHARATCODE_API_KEY"],
-    timeout=300.0,
+    base_url=os.environ.get("GROQ_OPENAI_BASE_URL", "https://api.groq.com/openai/v1"),
+    api_key=os.environ["GROQ_API_KEY"],
+    timeout=60.0,
 )
 
 
@@ -32,9 +32,9 @@ def ask(question: str) -> str:
             model=MODEL, messages=[{"role": "user", "content": question}]
         )
     except openai.APIStatusError as exc:
-        raise SystemExit(f"BharatCode error {exc.status_code} (request {exc.request_id})") from exc
+        raise SystemExit(f"Groq error {exc.status_code}: {exc.message}") from exc
     except openai.APIConnectionError as exc:
-        raise SystemExit(f"Could not reach BharatCode: {exc}") from exc
+        raise SystemExit(f"Could not reach Groq: {exc}") from exc
     choice = completion.choices[0]
     check_complete(choice)
     return choice.message.content or ""

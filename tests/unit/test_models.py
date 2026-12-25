@@ -89,19 +89,19 @@ def test_other_statuses_do_not_need_evidence(status: CheckStatus) -> None:
 
 
 def test_make_id_is_stable_and_shaped() -> None:
-    first = Finding.make_id("FC-BC-001", "app.py", 12, 4)
-    assert first == Finding.make_id("FC-BC-001", "app.py", 12, 4)
+    first = Finding.make_id("FC-GQ-001", "app.py", 12, 4)
+    assert first == Finding.make_id("FC-GQ-001", "app.py", 12, 4)
     assert first.startswith("f-") and len(first) == 12
     int(first[2:], 16)  # hex
 
 
 def test_make_id_differs_by_each_part() -> None:
-    base = Finding.make_id("FC-BC-001", "app.py", 12, 4, None)
-    assert base != Finding.make_id("FC-BC-002", "app.py", 12, 4, None)
-    assert base != Finding.make_id("FC-BC-001", "b.py", 12, 4, None)
-    assert base != Finding.make_id("FC-BC-001", "app.py", 13, 4, None)
-    assert base != Finding.make_id("FC-BC-001", "app.py", 12, 5, None)
-    assert base != Finding.make_id("FC-BC-001", "app.py", 12, 4, "S04:FC-RT-012")
+    base = Finding.make_id("FC-GQ-001", "app.py", 12, 4, None)
+    assert base != Finding.make_id("FC-GQ-002", "app.py", 12, 4, None)
+    assert base != Finding.make_id("FC-GQ-001", "b.py", 12, 4, None)
+    assert base != Finding.make_id("FC-GQ-001", "app.py", 13, 4, None)
+    assert base != Finding.make_id("FC-GQ-001", "app.py", 12, 5, None)
+    assert base != Finding.make_id("FC-GQ-001", "app.py", 12, 4, "S04:FC-RT-012")
 
 
 def test_models_forbid_unknown_fields() -> None:
@@ -130,9 +130,9 @@ def test_severity_rank() -> None:
 
 def test_summary_from_report_parts_counts_without_collapsing() -> None:
     findings = [
-        _finding("FC-BC-001", Severity.HIGH),
-        _finding("FC-BC-002", Severity.HIGH),
-        _finding("FC-BC-007", Severity.MEDIUM, FindingKind.HYPOTHESIS),
+        _finding("FC-GQ-001", Severity.HIGH),
+        _finding("FC-GQ-002", Severity.HIGH),
+        _finding("FC-GQ-007", Severity.MEDIUM, FindingKind.HYPOTHESIS),
     ]
     scenario = ScenarioResult(
         scenario_id="S01",
@@ -170,7 +170,7 @@ def test_report_metadata_requires_timezone() -> None:
 
 
 def test_report_json_round_trip() -> None:
-    findings = [_finding("FC-BC-001", Severity.HIGH)]
+    findings = [_finding("FC-GQ-001", Severity.HIGH)]
     report = Report(
         metadata=_metadata(),
         repo=None,

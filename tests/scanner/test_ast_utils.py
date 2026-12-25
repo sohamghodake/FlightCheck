@@ -45,7 +45,7 @@ def test_split_attrs_keeps_call_base():
     [
         ("True", True),
         ("None", None),
-        ("'qwen-3.8-27b'", "qwen-3.8-27b"),
+        ("'openai/gpt-oss-20b'", "openai/gpt-oss-20b"),
         ("-1", -1),
         ("[1, 'a']", [1, "a"]),
         ("(1, 2)", (1, 2)),
@@ -81,8 +81,8 @@ def test_source_segment_falls_back_to_unparse():
     ("text", "fragments"),
     [
         (
-            "'https://bharatcode.ai/api/model/v1/responses'",
-            ["https://bharatcode.ai/api/model/v1/responses"],
+            "'https://api.groq.com/openai/v1/responses'",
+            ["https://api.groq.com/openai/v1/responses"],
         ),
         ("f'{base}/responses'", ["/responses"]),
         ("base + '/chat/completions'", ["/chat/completions"]),
@@ -97,7 +97,7 @@ def test_string_fragments(text, fragments):
 
 
 def test_string_fragments_resolves_names_one_hop():
-    consts = {"BASE": "https://bharatcode.ai/api/model/v1"}
+    consts = {"BASE": "https://api.groq.com/openai/v1"}
     assert "".join(string_fragments(expr("f'{BASE}/responses'"), consts.get)) == (
-        "https://bharatcode.ai/api/model/v1/responses"
+        "https://api.groq.com/openai/v1/responses"
     )

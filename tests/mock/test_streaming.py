@@ -24,7 +24,7 @@ from flightcheck.mock import (
 
 FAKE = "fc-fake-key-0001"
 AUTH = {"Authorization": f"Bearer {FAKE}"}
-BASE = "/api/model/v1"
+BASE = "/v1"
 LIVE_KEY = "bc_live_" + "Str3amPl4ntedValue"
 SCHEMA = {
     "type": "object",
@@ -78,12 +78,12 @@ def s(action: MockAction, **params: object) -> MockStep:
 
 
 def rreq(**extra: object) -> dict:
-    return {"model": "qwen-3.8-27b", "input": "hi", "store": False, "stream": True, **extra}
+    return {"model": "fc-test-model", "input": "hi", "store": False, "stream": True, **extra}
 
 
 def creq(**extra: object) -> dict:
     return {
-        "model": "qwen-3.8-27b",
+        "model": "fc-test-model",
         "messages": [{"role": "user", "content": "hi"}],
         "stream": True,
         **extra,
@@ -414,15 +414,6 @@ def test_stream_without_tools_records_no_tools(make) -> None:  # type: ignore[no
     assert responses_events(resp.content)[-1].type == "response.completed"
     summary = rec.list()[0].response_summary
     assert summary["no_tools"] is True and summary["finish"] == "completed"
-
-
-def test_documented_400s_still_apply_to_streams(make) -> None:  # type: ignore[no-untyped-def]
-    client, rec = make(s(MockAction.OK_TEXT))
-    resp = client.post(f"{BASE}/responses", json=rreq(background=True), headers=AUTH)
-    assert resp.status_code == 400 and resp.json()["error"]["code"] == "unsupported_parameter"
-    assert rec.list()[0].stream is True
-    ok = client.post(f"{BASE}/responses", json=rreq(), headers=AUTH)
-    assert ok.status_code == 200 and rec.list()[1].step_id == "step_ok_text"
 
 
 def test_stream_false_is_json(make) -> None:  # type: ignore[no-untyped-def]

@@ -1,7 +1,7 @@
 """Groq rule gating, every cell of the ADR-037 mode table (phase G3).
 
-Modes per rule family: ``auto`` (call sites classified as the family's provider), ``forced``
-(every call site, no confidence downgrade), ``disabled`` (never). FC-GEN/FC-SEC rules are not
+Modes: ``auto`` (call sites classified as Groq), ``forced`` (every call site, no confidence
+downgrade), ``disabled`` (never). FC-GEN/FC-SEC rules are not
 gated (ADR-026).
 """
 
@@ -14,8 +14,11 @@ import pytest
 from flightcheck.core.config import FlightCheckConfig, ProviderConfig, load_config
 from flightcheck.core.models import Report, ScanRequest
 from flightcheck.orchestrator import _provider_mode, run_scan
+from flightcheck.scanner.detect import detect
+from flightcheck.scanner.engine import GroqMode, RuleContext, load_builtin_rules
+from flightcheck.scanner.parser import RepoIndex, parse_source
 
-# n=2 breaks Groq's contract (FC-GQ-008, C4); store=True breaks BharatCode's (FC-BC-001).
+# n=2 breaks Groq's contract (FC-GQ-008, C4).
 GROQ_APP = (
     "import groq\n"
     "from groq import Groq\n"
@@ -27,18 +30,7 @@ GROQ_APP = (
     "    except groq.APIError:\n"
     "        return None\n"
 )
-BC_APP = (
-    "import openai\n"
-    "from openai import OpenAI\n"
-    "bc = OpenAI(base_url='https://bharatcode.ai/api/model/v1', timeout=300.0)\n"
-    "def ask(messages):\n"
-    "    try:\n"
-    "        bc.chat.completions.create(model='qwen-3.8-27b', messages=messages, n=2)\n"
-    "        return bc.responses.create(model='qwen-3.8-27b', input=messages, store=True)\n"
-    "    except openai.APIError:\n"
-    "        return None\n"
-)
-# An OpenAI-compatible server that is neither Groq nor BharatCode, sending a Groq model ID:
+# An OpenAI-compatible server that is not Groq, sending a Groq model ID:
 # the model alone never makes a call site Groq (trap 2, ADR-036 item 1).
 COMPAT_APP = (
     "import openai\n"
@@ -51,14 +43,13 @@ COMPAT_APP = (
     "    except openai.APIError:\n"
     "        return None\n"
 )
-# The groq SDK pointed at another host with /openai/v1: a high-confidence conflict (unknown)
-# for detection, but FC-GQ-015's double prefix applies to any host.
-CONFLICT_CLIENT = "from groq import Groq\nc = Groq(base_url='https://bharatcode.ai/openai/v1')\n"
+# The groq SDK pointed at another host with /openai/v1: FC-GQ-015's double prefix applies to any
+# host, because the SDK adds the prefix itself.
+PREFIXED_CLIENT = "from groq import Groq\nc = Groq(base_url='https://llm.example.net/openai/v1')\n"
 
 
 def _repo(tmp_path: Path, provider: str | None = None) -> Path:
     (tmp_path / "groq_app.py").write_text(GROQ_APP, encoding="utf-8")
-    (tmp_path / "bc_app.py").write_text(BC_APP, encoding="utf-8")
     (tmp_path / "compat_app.py").write_text(COMPAT_APP, encoding="utf-8")
     if provider is not None:
         (tmp_path / "flightcheck.toml").write_text(
@@ -86,19 +77,17 @@ def _scan(root: Path, override: str | None = None) -> Report:
 @pytest.mark.parametrize(
     ("override", "project", "expected"),
     [
-        (None, None, ("auto", "auto", None)),
-        ("bharatcode", None, ("forced", "disabled", "bharatcode")),
-        ("groq", None, ("disabled", "forced", "groq")),
-        ("openai_compatible", None, ("disabled", "disabled", None)),
-        (None, "bharatcode", ("auto", "auto", "bharatcode")),
-        (None, "groq", ("auto", "auto", "groq")),
-        (None, "openai_compatible", ("disabled", "disabled", None)),
-        ("bharatcode", "groq", ("forced", "disabled", "bharatcode")),  # the flag wins
-        ("groq", "bharatcode", ("disabled", "forced", "groq")),
+        (None, None, ("auto", None)),
+        ("groq", None, ("forced", "groq")),
+        ("openai_compatible", None, ("disabled", None)),
+        (None, "groq", ("auto", "groq")),
+        (None, "openai_compatible", ("disabled", None)),
+        ("groq", "openai_compatible", ("forced", "groq")),  # the flag wins
+        ("openai_compatible", "groq", ("disabled", None)),
     ],
 )
 def test_provider_mode_table(
-    override: str | None, project: str | None, expected: tuple[str, str, str | None]
+    override: str | None, project: str | None, expected: tuple[str, str | None]
 ) -> None:
     config = FlightCheckConfig(provider=project)
     request = ScanRequest(root=Path("."), provider_override=override)
@@ -116,11 +105,9 @@ def test_custom_profile_kind_decides_the_mode() -> None:
     request = ScanRequest(root=Path("."))
     assert _provider_mode(request, FlightCheckConfig(provider="mygroq", providers=providers)) == (
         "auto",
-        "auto",
         "groq",
     )
     assert _provider_mode(request, FlightCheckConfig(provider="local", providers=providers)) == (
-        "disabled",
         "disabled",
         None,
     )
@@ -129,53 +116,31 @@ def test_custom_profile_kind_decides_the_mode() -> None:
 # --- rule-level cells ------------------------------------------------------------------------
 
 
-def test_auto_runs_each_family_only_on_its_own_call_sites(tmp_path: Path) -> None:
+def test_auto_runs_groq_rules_only_on_groq_call_sites(tmp_path: Path) -> None:
     report = _scan(_repo(tmp_path))
     assert _by_file(report, "FC-GQ-") == {"groq_app.py": {"FC-GQ-008"}}
-    assert _by_file(report, "FC-BC-") == {"bc_app.py": {"FC-BC-001"}}
 
 
-def test_provider_groq_forces_groq_rules_everywhere_and_disables_bharatcode(
-    tmp_path: Path,
-) -> None:
-    report = _scan(_repo(tmp_path), "groq")
-    gq = _by_file(report, "FC-GQ-")
-    assert gq["groq_app.py"] == {"FC-GQ-008"}
-    assert gq["compat_app.py"] == {"FC-GQ-008"}
-    assert "FC-GQ-008" in gq["bc_app.py"]
-    assert _by_file(report, "FC-BC-") == {}
+def test_provider_groq_forces_groq_rules_everywhere(tmp_path: Path) -> None:
+    gq = _by_file(_scan(_repo(tmp_path), "groq"), "FC-GQ-")
+    assert gq == {"groq_app.py": {"FC-GQ-008"}, "compat_app.py": {"FC-GQ-008"}}
 
 
-def test_provider_bharatcode_disables_groq_rules(tmp_path: Path) -> None:
-    report = _scan(_repo(tmp_path), "bharatcode")
-    assert _by_file(report, "FC-GQ-") == {}
-    assert "FC-BC-001" in _by_file(report, "FC-BC-")["bc_app.py"]
-
-
-def test_provider_openai_compatible_disables_both_families(tmp_path: Path) -> None:
+def test_provider_openai_compatible_disables_groq_rules(tmp_path: Path) -> None:
     report = _scan(_repo(tmp_path), "openai_compatible")
-    assert _by_file(report, "FC-GQ-") == {} and _by_file(report, "FC-BC-") == {}
+    assert _by_file(report, "FC-GQ-") == {}
     assert _by_file(report, "FC-SEC-") == {"compat_app.py": {"FC-SEC-001"}}  # still run
 
 
 def test_project_provider_groq_keeps_auto_mode(tmp_path: Path) -> None:
-    # Declared groq joins every client's signals: the compatible client becomes groq, the
-    # BharatCode client a conflict (unknown); auto mode then gates by that classification.
-    report = _scan(_repo(tmp_path, "groq"))
-    gq = _by_file(report, "FC-GQ-")
+    # Declared groq joins every client's signals, so the compatible client becomes groq; auto
+    # mode then gates by that classification.
+    gq = _by_file(_scan(_repo(tmp_path, "groq")), "FC-GQ-")
     assert set(gq) == {"groq_app.py", "compat_app.py"}
-    assert _by_file(report, "FC-BC-") == {}
 
 
-def test_project_provider_bharatcode_keeps_auto_mode(tmp_path: Path) -> None:
-    report = _scan(_repo(tmp_path, "bharatcode"))
-    assert _by_file(report, "FC-GQ-") == {}  # the groq client is now a conflict (unknown)
-    assert "FC-BC-001" in _by_file(report, "FC-BC-")["bc_app.py"]
-
-
-def test_project_provider_openai_compatible_disables_both_families(tmp_path: Path) -> None:
-    report = _scan(_repo(tmp_path, "openai_compatible"))
-    assert _by_file(report, "FC-GQ-") == {} and _by_file(report, "FC-BC-") == {}
+def test_project_provider_openai_compatible_disables_groq_rules(tmp_path: Path) -> None:
+    assert _by_file(_scan(_repo(tmp_path, "openai_compatible")), "FC-GQ-") == {}
 
 
 def test_groq_model_alone_never_triggers_groq_rules(tmp_path: Path) -> None:
@@ -224,12 +189,24 @@ def test_provider_groq_skips_the_downgrade(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("override", "fires"),
-    [(None, False), ("groq", True), ("bharatcode", False), ("openai_compatible", False)],
+    [(None, True), ("groq", True), ("openai_compatible", False)],
 )
 def test_constructor_rule_gating(tmp_path: Path, override: str | None, fires: bool) -> None:
-    (tmp_path / "app.py").write_text(CONFLICT_CLIENT, encoding="utf-8")
+    (tmp_path / "app.py").write_text(PREFIXED_CLIENT, encoding="utf-8")
     report = _scan(tmp_path, override)
     assert any(f.rule_id == "FC-GQ-015" for f in report.findings) is fires
+
+
+@pytest.mark.parametrize(
+    ("mode", "applies"), [("auto", False), ("forced", True), ("disabled", False)]
+)
+def test_forced_mode_reaches_clients_of_other_providers(mode: GroqMode, applies: bool) -> None:
+    source = "from openai import OpenAI\nc = OpenAI(base_url='https://llm.example.net/v1')\n"
+    index = RepoIndex(root=Path("."), files=[parse_source(source, "app.py")])
+    (client,) = index.clients
+    meta, _ = load_builtin_rules()["FC-GQ-015"]
+    context = RuleContext(index=index, detection=detect(index), groq_mode=mode)
+    assert context.applies_to_binding(meta, client.id) is applies
 
 
 def test_constructor_rule_runs_on_groq_clients_in_auto_mode(tmp_path: Path) -> None:

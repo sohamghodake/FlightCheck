@@ -65,42 +65,38 @@ from flightcheck.runtime.validators import (
 )
 from flightcheck.scanner.detect import DetectionResult, detect
 from flightcheck.scanner.discovery import DiscoveryOptions
-from flightcheck.scanner.engine import BharatCodeMode, GroqMode, RuleContext, run_rules
+from flightcheck.scanner.engine import GroqMode, RuleContext, run_rules
 from flightcheck.scanner.parser import RepoIndex, build_index
 
-PROVIDER_OVERRIDES = ("bharatcode", "groq", "openai_compatible")
+PROVIDER_OVERRIDES = ("groq", "openai_compatible")
 
 
-def _provider_mode(
-    request: ScanRequest, config: FlightCheckConfig
-) -> tuple[BharatCodeMode, GroqMode, str | None]:
-    """BharatCode rule mode, Groq rule mode and the ``declared_provider`` for detection.
+def _provider_mode(request: ScanRequest, config: FlightCheckConfig) -> tuple[GroqMode, str | None]:
+    """Groq rule mode and the ``declared_provider`` for detection.
 
-    ``--provider X`` forces X's rule family on every call site and disables the other family;
-    ``--provider openai_compatible`` disables both. ``[project] provider`` (a profile's kind)
-    only declares the provider to detection and keeps both families in ``auto`` mode, except
-    ``openai_compatible``, which disables both (ADR-025, ADR-036, ADR-037).
+    ``--provider groq`` forces the Groq rules on every call site; ``--provider
+    openai_compatible`` disables them. ``[project] provider`` (a profile's kind) only declares
+    the provider to detection and keeps the rules in ``auto`` mode, except
+    ``openai_compatible``, which disables them (ADR-025, ADR-036, ADR-037, ADR-040).
     """
     if request.provider_override is not None and request.provider_override not in (
         PROVIDER_OVERRIDES
     ):
         raise ConfigError(
             f"Unknown provider: {request.provider_override}",
-            hint="Use --provider auto, bharatcode, groq or openai_compatible.",
+            hint="Use --provider auto, groq or openai_compatible.",
         )
     name = request.provider_override or config.provider
     if name is None:
-        return "auto", "auto", None
+        return "auto", None
     profile = config.providers.get(name)
     kind = profile.kind if profile is not None else name
     forced = request.provider_override is not None
-    if kind == "bharatcode":
-        return ("forced", "disabled", "bharatcode") if forced else ("auto", "auto", "bharatcode")
     if kind == "groq":
-        return ("disabled", "forced", "groq") if forced else ("auto", "auto", "groq")
+        return "forced" if forced else "auto", "groq"
     if kind == "openai_compatible":
-        return "disabled", "disabled", None
-    return "auto", "auto", None
+        return "disabled", None
+    return "auto", None
 
 
 def run_scan(request: ScanRequest, config: FlightCheckConfig) -> Report:
@@ -108,10 +104,10 @@ def run_scan(request: ScanRequest, config: FlightCheckConfig) -> Report:
     root = Path(request.root)
     if not root.exists():
         raise ConfigError(f"Path not found: {root} — pass a directory containing your app")
-    mode, groq_mode, declared = _provider_mode(request, config)
+    groq_mode, declared = _provider_mode(request, config)
     index = build_index(root, DiscoveryOptions.from_config(config.scan))
     detection = detect(index, declared_provider=declared)
-    ctx = RuleContext(index=index, detection=detection, bharatcode_mode=mode, groq_mode=groq_mode)
+    ctx = RuleContext(index=index, detection=detection, groq_mode=groq_mode)
     findings = run_rules(index, ctx, rule_ids=request.rule_ids, min_severity=request.min_severity)
     resolved = root.resolve()
     metadata = ReportMetadata(
@@ -197,13 +193,13 @@ def _preflight_reason(locations: Sequence[Location]) -> str:
 
 def runtime_provider(detection: DetectionResult, declared: str | None) -> RuntimeProvider:
     """The provider a ``test`` run imitates (ADR-038): ``groq`` when ``[project] provider``
-    declares Groq or the repository-level detection is ``groq``; otherwise ``bharatcode``, the
-    behaviour every run had before G4. A Groq model ID alone never makes a run Groq: it is only
-    a supporting signal in detection (ADR-036 item 1)."""
+    declares Groq or the repository-level detection is ``groq``; otherwise ``openai_compatible``,
+    a generic mock that judges the app by no provider's contract (ADR-040). A Groq model ID alone
+    never makes a run Groq: it is only a supporting signal in detection (ADR-036 item 1)."""
     repo = detection.repo
     if declared == "groq" or (repo is not None and repo.provider == "groq"):
         return "groq"
-    return "bharatcode"
+    return "openai_compatible"
 
 
 def _check_scenario_ids(ids: Sequence[str]) -> None:
@@ -216,7 +212,7 @@ def _check_scenario_ids(ids: Sequence[str]) -> None:
 
 
 def _select_scenarios(
-    ids: Sequence[str], provider: RuntimeProvider = "bharatcode"
+    ids: Sequence[str], provider: RuntimeProvider = "openai_compatible"
 ) -> tuple[list[Scenario], list[Diagnostic]]:
     _check_scenario_ids(ids)
     selected: list[Scenario] = []
@@ -263,12 +259,12 @@ def _run_scenario(
     cwd: Path,
     parent_env: Mapping[str, str],
     path_aliases: Mapping[str, str],
-    provider: RuntimeProvider = "bharatcode",
+    provider: RuntimeProvider = "openai_compatible",
 ) -> tuple[AppRun | None, list[RecordedExchange], list[CheckResult]]:
     """Fresh mock + fresh child for one scenario. ``MockServerError`` propagates (exit 3).
 
-    The mock serves both route families; ``provider`` picks the URL the child gets: BharatCode
-    runs ``<mock>/api/model/v1``, Groq runs ``<mock>/openai/v1`` (and the mock root in
+    The mock serves both route families; ``provider`` picks the URL the child gets: generic
+    runs ``<mock>/v1``, Groq runs ``<mock>/openai/v1`` (and the mock root in
     ``GROQ_BASE_URL``, contract K4)."""
     fake_key = make_fake_key()
     server = MockServer(
@@ -343,7 +339,7 @@ def ready_test_section(root: Path) -> str:
         'cwd = "."\n'
         "timeout_s = 60\n"
         "# base_url_env / api_key_env default to the provider's variables (set them only to\n"
-        "# override): BHARATCODE_BASE_URL, OPENAI_BASE_URL / BHARATCODE_API_KEY, OPENAI_API_KEY;\n"
+        "# override): OPENAI_BASE_URL / OPENAI_API_KEY;\n"
         "# on Groq runs GROQ_BASE_URL, OPENAI_BASE_URL / GROQ_API_KEY, OPENAI_API_KEY."
     )
 
@@ -363,7 +359,7 @@ class TestPlan:
     index: RepoIndex
     preflight_refusal: str | None  # set when a hard-coded base URL means nothing will run
     preflight_path: str | None = None
-    provider: RuntimeProvider = "bharatcode"  # the provider the mock imitates (ADR-038)
+    provider: RuntimeProvider = "openai_compatible"  # the provider the mock imitates (ADR-038)
 
 
 def require_consent(allow_exec: bool, target: str) -> None:
@@ -393,7 +389,7 @@ def plan_test(request: TestRequest, config: FlightCheckConfig) -> TestPlan:
     if not cwd.is_dir():
         raise ConfigError(f"[test].cwd is not a directory: {test.cwd}")
     index = build_index(root, DiscoveryOptions.from_config(config.scan))
-    _, _, declared = _provider_mode(ScanRequest(root=root), config)
+    _, declared = _provider_mode(ScanRequest(root=root), config)
     provider = runtime_provider(detect(index, declared_provider=declared), declared)
     test = test.for_provider(provider)
     selected, notes = _select_scenarios(
@@ -436,14 +432,12 @@ def run_test(
     notes = list(plan.notes)
     index = plan.index
 
-    mode, groq_mode, declared = _provider_mode(ScanRequest(root=root), config)
+    groq_mode, declared = _provider_mode(ScanRequest(root=root), config)
     detection = detect(index, declared_provider=declared)
     static_findings = []
     scan_diagnostics: list[Diagnostic] = []
     if request.include_scan:
-        ctx = RuleContext(
-            index=index, detection=detection, bharatcode_mode=mode, groq_mode=groq_mode
-        )
+        ctx = RuleContext(index=index, detection=detection, groq_mode=groq_mode)
         static_findings = run_rules(index, ctx)
         scan_diagnostics = ctx.diagnostics
 
@@ -524,7 +518,7 @@ def run_test(
 # --- explain (Phase 8) ----------------------------------------------------------------------
 
 
-def check_catalogue(provider: RuntimeProvider = "bharatcode") -> dict[str, tuple[str, str]]:
+def check_catalogue(provider: RuntimeProvider = "openai_compatible") -> dict[str, tuple[str, str]]:
     """Runtime check ID → (title, remediation) as a run of ``provider`` words them
     (``validators.meta_for``, ADR-038 item 9). Diagnostics may not import the runtime, so the
     orchestrator hands it the catalogue for ``needs_review`` checks (ADR-031, ADR-039)."""
@@ -539,9 +533,10 @@ def explain_service(
     config: FlightCheckConfig, *, report: Report | None = None, **kwargs: object
 ) -> DiagnosticService:
     """The diagnostic service, with the check catalogue of the provider ``report`` was run
-    against (``metadata.options.mock_provider``; BharatCode without a report). ``kwargs`` are
+    against (``metadata.options.mock_provider``). ``kwargs`` are
     test injections (``transport``, ``sleep``, ``now``, ``clock``)."""
-    provider = checked_provider(report) if report is not None else "bharatcode"
+    groq = report is not None and checked_provider(report) == "groq"
+    provider: RuntimeProvider = "groq" if groq else "openai_compatible"
     return DiagnosticService(config, catalogue=check_catalogue(provider), **kwargs)  # type: ignore[arg-type]
 
 
