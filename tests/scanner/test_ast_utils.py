@@ -5,6 +5,7 @@ import pytest
 from flightcheck.scanner.ast_utils import (
     Unknown,
     attr_chain,
+    is_credential_name,
     literal_value,
     source_segment,
     split_attrs,
@@ -101,3 +102,22 @@ def test_string_fragments_resolves_names_one_hop():
     assert "".join(string_fragments(expr("f'{BASE}/responses'"), consts.get)) == (
         "https://api.groq.com/openai/v1/responses"
     )
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["token", "auth_token", "API_TOKEN", "accessToken", "token_id", "GROQ_API_KEY", "clientSecret"]
+    + ["Authorization", "secret_token_count", "limit_token", "max_retries_token"],
+)
+def test_credential_names(name):
+    assert is_credential_name(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["RETRY_TOKEN_LIMIT", "token_count", "tokenUsage", "max_token", "num_token", "TOKEN_BUDGET"]
+    + ["total_tokens", "max_completion_tokens", "tokenizer", "keyboard"],
+)
+def test_token_counts_are_not_credentials(name):
+    """AutoGroq printed RETRY_TOKEN_LIMIT, the number 5000, and got a false HIGH (ADR-042)."""
+    assert not is_credential_name(name)

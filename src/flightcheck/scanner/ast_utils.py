@@ -131,7 +131,12 @@ def string_fragments(node: ast.AST, resolve_name: NameResolver | None = None) ->
 # --- Name and secret classification (Phase 4: FC-SEC-001/002 and excerpt masking) ----------
 
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
-_CREDENTIAL_WORDS = frozenset({"apikey", "secret", "token", "authorization"})
+_CREDENTIAL_WORDS = frozenset({"apikey", "secret", "authorization"})
+# ``token`` next to one of these is a number of model tokens, not a credential (ADR-042).
+_COUNT_BEFORE_TOKEN = frozenset({"max", "min", "num", "total", "per"})
+_COUNT_AFTER_TOKEN = frozenset(
+    {"limit", "limits", "count", "counts", "budget", "usage", "length", "size", "total"}
+)
 
 # Prefixed key patterns (FC-SEC-001). ``gsk_`` is Groq's prefix, from its documented
 # placeholders (contract A4, ADR-036 item 8, ADR-037). ``bc_live_`` keys belong to a provider
@@ -172,12 +177,18 @@ def is_api_key_name(name: str) -> bool:
 def is_credential_name(name: str) -> bool:
     """A name that looks like a credential (FC-SEC-002): api key, secret, token, authorization.
 
-    Matching is by whole word, so ``total_tokens``/``max_tokens`` are not credentials.
+    Matching is by whole word, so ``total_tokens``/``max_tokens`` are not credentials. Neither is
+    ``token`` right next to a counting word (``RETRY_TOKEN_LIMIT``, ``max_token``).
     """
     words = name_words(name)
     if any(a == "api" and b == "key" for a, b in zip(words, words[1:], strict=False)):
         return True
-    return any(word in _CREDENTIAL_WORDS for word in words)
+    if any(word in _CREDENTIAL_WORDS for word in words):
+        return True
+    return any(
+        word == "token" and before not in _COUNT_BEFORE_TOKEN and after not in _COUNT_AFTER_TOKEN
+        for before, word, after in zip(["", *words], words, [*words[1:], ""], strict=False)
+    )
 
 
 def is_placeholder_key(value: str) -> bool:

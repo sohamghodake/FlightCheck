@@ -97,7 +97,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 
 <header id="top">
   <h1>FlightCheck report — broken_app</h1>
-  <p class="muted">FlightCheck 0.1.0 · test · generated 2026-12-25 09:34:22 UTC</p>
+  <p class="muted">FlightCheck 0.1.0 · test · generated 2026-12-25 10:13:44 UTC</p>
   <nav aria-label="Sections">
     <ul>
       <li><a href="#summary">Summary</a></li>
@@ -118,7 +118,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
     <dt>Repository</dt><dd>broken_app</dd>
     <dt>Python files scanned</dt><dd>1 (2165 bytes)</dd>
     <dt>Files skipped</dt><dd>none</dd>
-    <dt>Generated at</dt><dd>2026-12-25 09:34:22 UTC</dd>
+    <dt>Generated at</dt><dd>2026-12-25 10:13:44 UTC</dd>
     <dt>FlightCheck</dt><dd>0.1.0 (report schema 1.0)</dd>
     <dt>Python</dt><dd>3.12.14 on darwin</dd>
     <dt>Mock fidelity</dt><dd>documentation_model</dd>
@@ -260,7 +260,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
     </header>
     <p>[S03] After a truncated answer (Responses status &#34;incomplete&#34; / Chat finish_reason &#34;length&#34;) (seq 1) the app did not meet on_truncation = &#39;nonzero_exit&#39; (exit code 0).</p>
 <p><strong>Remediation:</strong> Check finish_reason == &#34;length&#34; (Chat) or status == &#34;incomplete&#34; (Responses, where the budget includes reasoning tokens: contract C11, R10), keep the partial output and surface the truncation (for example exit non-zero); set [test.expect] on_truncation so FlightCheck can verify it.</p><p class="muted">Runtime check: <code>S03:FC-RT-020</code></p>    <div class="muted">traffic #1 — scripted fault (truncate)</div>
-<pre>POST /openai/v1/chat/completions → 200</pre>    <div class="muted">process — stdout; exit code 0 after 331 ms</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>    <div class="muted">process — stdout; exit code 0 after 333 ms</div>
 <pre>FlightCheck partial [S03]</pre><p><a href="https://console.groq.com/docs/api-reference" rel="noopener noreferrer">Documentation</a></p>  </article>
   <article class="finding" id="f-f7a627e63d">
     <header>
@@ -347,7 +347,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 <td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0</td></tr>
   </table>
   <h3 id="scenario-S01">S01 Baseline <span class="badge st-failed">failed</span></h3>
-  <p class="muted">App: exit 0 in 425 ms · 1 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <p class="muted">App: exit 0 in 336 ms · 1 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
   <table>
     <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
     <tr>
@@ -358,7 +358,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
       <td>The app exited 0 under the baseline.
 <div class="muted">Expected: exit 0 · observed: exit 0</div>        <details>
           <summary>1 evidence item(s)</summary>
-          <div class="muted">process — exit code 0 after 425 ms</div>
+          <div class="muted">process — exit code 0 after 336 ms</div>
         </details>
       </td>
     </tr>
@@ -474,7 +474,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 389,
+  &#34;received_ms&#34;: 295,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;ok_text&#34;,
   &#34;finish&#34;: &#34;completed&#34;,
@@ -485,7 +485,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 <div class="muted">stdout</div><pre>FlightCheck mock answer [S01]
 </pre>  </details>
   <h3 id="scenario-S02">S02 Busy then recover <span class="badge st-needs_review">needs review</span></h3>
-  <p class="muted">App: exit 0 in 1664 ms · 3 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <p class="muted">App: exit 0 in 1748 ms · 3 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
   <table>
     <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
     <tr>
@@ -507,8 +507,8 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
       <td><span class="badge st-needs_review">needs review</span></td>
       <td><span class="badge sev-low">low</span></td>
       <td><span class="badge ver">observed with mock</span></td>
-      <td>Gaps between attempts: 416 ms, 876 ms. The retries carry x-stainless-retry-count (1, 2), which the OpenAI and groq SDKs send (contract K6): the SDK&#39;s built-in retries (2 by default in both, K5) did the retrying, which may or may not be deliberate. The OpenAI SDK&#39;s backoff starts at 375–500 ms (the groq SDK&#39;s at 0.5 s, K5); Groq recommends exponential backoff with jitter for 429 and 5xx errors (contract E9), so check that this backoff is what you want.
-<div class="muted">Expected: each gap ≥ 500 ms · observed: 416 ms, 876 ms</div>        <details>
+      <td>Gaps between attempts: 507 ms, 871 ms. The retries carry x-stainless-retry-count (1, 2), which the OpenAI and groq SDKs send (contract K6): the SDK&#39;s built-in retries (2 by default in both, K5) did the retrying, which may or may not be deliberate. The OpenAI SDK&#39;s backoff starts at 375–500 ms (the groq SDK&#39;s at 0.5 s, K5); Groq recommends exponential backoff with jitter for 429 and 5xx errors (contract E9), so check that this backoff is what you want.
+<div class="muted">Expected: each gap ≥ 500 ms · observed: 507 ms, 871 ms</div>        <details>
           <summary>3 evidence item(s)</summary>
           <div class="muted">traffic #1 — attempt</div>
 <pre>POST /openai/v1/chat/completions → 503</pre>          <div class="muted">traffic #2 — attempt</div>
@@ -590,7 +590,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 724,
+  &#34;received_ms&#34;: 815,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;http_error&#34;,
   &#34;finish&#34;: &#34;error&#34;,
@@ -628,7 +628,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 1600,
+  &#34;received_ms&#34;: 1686,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;ok_text&#34;,
   &#34;finish&#34;: &#34;completed&#34;,
@@ -639,7 +639,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 <div class="muted">stdout</div><pre>FlightCheck mock answer [S02]
 </pre>  </details>
   <h3 id="scenario-S03">S03 Truncated output <span class="badge st-failed">failed</span></h3>
-  <p class="muted">App: exit 0 in 331 ms · 1 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <p class="muted">App: exit 0 in 333 ms · 1 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
   <table>
     <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
     <tr>
@@ -651,7 +651,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 <div class="muted">Expected: nonzero_exit · observed: exit 0</div>        <details>
           <summary>2 evidence item(s)</summary>
           <div class="muted">traffic #1 — scripted fault (truncate)</div>
-<pre>POST /openai/v1/chat/completions → 200</pre>          <div class="muted">process — stdout; exit code 0 after 331 ms</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>          <div class="muted">process — stdout; exit code 0 after 333 ms</div>
 <pre>FlightCheck partial [S03]</pre>        </details>
       </td>
     </tr>
@@ -703,7 +703,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 304,
+  &#34;received_ms&#34;: 303,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;truncate&#34;,
   &#34;finish&#34;: &#34;truncated&#34;,
@@ -714,7 +714,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 <div class="muted">stdout</div><pre>FlightCheck partial [S03]
 </pre>  </details>
   <h3 id="scenario-S04">S04 Tool round trip <span class="badge st-failed">failed</span></h3>
-  <p class="muted">App: exit 0 in 356 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <p class="muted">App: exit 0 in 341 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
   <table>
     <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
     <tr>
@@ -830,7 +830,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 306,
+  &#34;received_ms&#34;: 299,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;tool_call&#34;,
   &#34;tool&#34;: &#34;get_order&#34;,
@@ -892,7 +892,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 311,
+  &#34;received_ms&#34;: 305,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;ok_text&#34;,
   &#34;finish&#34;: &#34;completed&#34;,
@@ -994,7 +994,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 305,
+  &#34;received_ms&#34;: 300,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;truncate_tool_call&#34;,
   &#34;tool&#34;: &#34;get_order&#34;,
@@ -1056,7 +1056,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 310,
+  &#34;received_ms&#34;: 306,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;ok_text&#34;,
   &#34;finish&#34;: &#34;completed&#34;,
@@ -1067,7 +1067,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 <div class="muted">stdout</div><pre>FlightCheck mock answer [S05]
 </pre>  </details>
   <h3 id="scenario-S06">S06 Stream fails mid-way <span class="badge st-needs_review">needs review</span></h3>
-  <p class="muted">App: exit 0 in 780 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <p class="muted">App: exit 0 in 869 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
   <table>
     <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
     <tr>
@@ -1079,7 +1079,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 <div class="muted">Expected: [test.expect] on_stream_failure (not set) · observed: exit 0</div>        <details>
           <summary>3 evidence item(s)</summary>
           <div class="muted">traffic #1 — scripted fault (stream_fail)</div>
-<pre>POST /openai/v1/chat/completions → 500</pre>          <div class="muted">process — stdout; exit code 0 after 780 ms</div>
+<pre>POST /openai/v1/chat/completions → 500</pre>          <div class="muted">process — stdout; exit code 0 after 869 ms</div>
 <pre>FlightCheck mock answer [S06]</pre>          <div class="muted">traffic #2 — retry after the failure</div>
 <pre>POST /openai/v1/chat/completions → 200</pre>        </details>
       </td>
@@ -1120,7 +1120,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 313,
+  &#34;received_ms&#34;: 301,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;stream_fail_after&#34;,
   &#34;finish&#34;: &#34;error&#34;,
@@ -1158,7 +1158,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 709,
+  &#34;received_ms&#34;: 804,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;ok_text&#34;,
   &#34;finish&#34;: &#34;completed&#34;,
@@ -1169,7 +1169,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 <div class="muted">stdout</div><pre>FlightCheck mock answer [S06]
 </pre>  </details>
   <h3 id="scenario-S11">S11 Rate limited (429) <span class="badge st-passed">passed</span></h3>
-  <p class="muted">App: exit 0 in 2384 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <p class="muted">App: exit 0 in 2379 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
   <table>
     <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
     <tr>
@@ -1177,12 +1177,12 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
       <td><span class="badge st-passed">passed</span></td>
       <td><span class="badge sev-medium">medium</span></td>
       <td><span class="badge ver">observed with mock</span></td>
-      <td>The next request (seq 2) arrived 2009 ms after the 429, respecting its retry-after of 2.0 s (contract E5). It carries x-stainless-retry-count 1: the SDK&#39;s built-in retry (OpenAI and groq SDKs honour retry-after, contract K6) did the waiting.
-<div class="muted">Expected: next request ≥ 2000 ms after the 429 · observed: 2009 ms</div>        <details>
+      <td>The next request (seq 2) arrived 2010 ms after the 429, respecting its retry-after of 2.0 s (contract E5). It carries x-stainless-retry-count 1: the SDK&#39;s built-in retry (OpenAI and groq SDKs honour retry-after, contract K6) did the waiting.
+<div class="muted">Expected: next request ≥ 2000 ms after the 429 · observed: 2010 ms</div>        <details>
           <summary>2 evidence item(s)</summary>
           <div class="muted">traffic #1 — the 429</div>
 <pre>POST /openai/v1/chat/completions → 429 429, retry-after: 2.0 s</pre>          <div class="muted">traffic #2</div>
-<pre>POST /openai/v1/chat/completions → 200 arrived 2009 ms after the 429</pre>        </details>
+<pre>POST /openai/v1/chat/completions → 200 arrived 2010 ms after the 429</pre>        </details>
       </td>
     </tr>
   </table>
@@ -1221,7 +1221,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 310,
+  &#34;received_ms&#34;: 307,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;http_error&#34;,
   &#34;retry_after&#34;: &#34;2&#34;,
@@ -1260,7 +1260,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   ]
 }</pre><div class="muted">Response summary</div><pre>{
   &#34;provider&#34;: &#34;groq&#34;,
-  &#34;received_ms&#34;: 2320,
+  &#34;received_ms&#34;: 2318,
   &#34;auth&#34;: &#34;fake_key&#34;,
   &#34;action&#34;: &#34;ok_text&#34;,
   &#34;finish&#34;: &#34;completed&#34;,
@@ -1289,7 +1289,8 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
   <p class="notice">Runtime results were observed with FlightCheck&#39;s local mock, which models Groq&#39;s public documentation (read 18 Nov 2026); details Groq does not document are marked [UNVERIFIED], or “observed once” where a single live request showed them (25 Dec 2026). The mock as a whole was not compared with the live API, so a passed check means “behaved correctly against the documented contract”, not “works against Groq”.</p>
   <ul>
     <li>One-hop name resolution only: a call&#39;s client is found from an inline constructor, a name bound in the same function, an enclosing function or the module, or self.&lt;attr&gt; in the same class. Clients passed as arguments, returned from factories, stored in containers or imported from other modules are not resolved; their call sites are still found and take the repository-level provider at low confidence.</li>
-    <li>One-hop container literals: tools=TOOLS is followed only to a list/dict/tuple literal bound to TOOLS before the call in the same function, an enclosing function or the module.</li>
+    <li>One-hop container literals: tools=TOOLS is followed only to a list/dict/tuple literal bound to TOOLS before the call in the same function, an enclosing function or the module. model=MODEL is followed to a string constant in the same way.</li>
+    <li>Only direct calls are seen: the groq or openai SDK, or an HTTP post whose URL is visible at the call. Calls made through LangChain or another framework, or through an app&#39;s own request helper, are not checked, so “no findings” says little about such an app.</li>
     <li>Only literal values are inspected: store=cfg.store is unknown and never produces a contract violation.</li>
     <li>No inter-procedural data flow, no type inference, no evaluation of decorators, dynamic imports, getattr dispatch or framework magic.</li>
     <li>“Function never references finish_reason”-style heuristics are lexical and phrased as “not observed in this function”: a check performed in a helper function elsewhere is a false positive. These rules are medium or low confidence.</li>
@@ -1299,7 +1300,7 @@ footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line);
 </section>
 
 <footer>
-  Generated by FlightCheck 0.1.0 at 2026-12-25 09:34:22 UTC (from the report's <code>generated_at</code>). Report schema 1.0. <a href="#top">Back to top</a>
+  Generated by FlightCheck 0.1.0 at 2026-12-25 10:13:44 UTC (from the report's <code>generated_at</code>). Report schema 1.0. <a href="#top">Back to top</a>
 </footer>
 
 </main>

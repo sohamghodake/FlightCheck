@@ -112,8 +112,12 @@ For `test`, a small `flightcheck.toml` says how to start your app:
 - Python only. For apps that use another OpenAI-compatible API, only the general checks run.
 - It reads literal values and simple constants. A model name from a config file, an environment variable
   or `self.model` gets no model check.
-- It looks at one function at a time. If you check for a cut-off answer in a helper function,
-  FlightCheck reports it as missing. This known false positive is kept as a test case.
+- It sees direct calls only: the `groq` or `openai` package, or an HTTP request whose URL is visible at
+  the call. An app that uses Groq through LangChain, or through its own request helper, is not really
+  checked, even if the scan says "No findings".
+- It looks at one function at a time. If you handle errors in the calling function, or check for a
+  cut-off answer in a helper function, FlightCheck reports it as missing. The second case is kept as a
+  test case.
 - The Groq contract is a snapshot of the documentation of 18 November 2026. Groq's models and limits
   change often.
 - The live facts come from one run on 25 December 2026, on one free-tier account, and most were seen
@@ -124,13 +128,36 @@ For `test`, a small `flightcheck.toml` says how to start your app:
 
 ## Tests and evaluation
 
-- 2,019 tests run offline on Python 3.11, 3.12 and 3.13. They include one that plants fake secrets
+- 2,041 tests run offline on Python 3.11, 3.12 and 3.13. They include one that plants fake secrets
   everywhere and checks that none reaches any output.
 - [The evaluation](docs/EVALUATION.md) finds 99 of 99 expected findings and matches 348 of 348 expected
   runtime results, on 18 small apps and a set of rule examples.
 
 That 100 % is measured on FlightCheck's own examples, written together with the rules. It shows that
-nothing broke. It says nothing about accuracy on real projects, which has not been measured.
+nothing broke. It says nothing about accuracy on real projects.
+
+### On real apps
+
+On 25 December 2026, `scan` ran on five public apps built mainly on Groq: the most-starred ones in a
+GitHub search, picked before any was scanned. Every finding was then checked against the source:
+
+| App | Findings | Right | Wrong or not useful |
+| --- | -------- | ----- | ------------------- |
+| [g1](https://github.com/build-with-groq/g1) | 22 | 19 | 3 |
+| [infinite-bookshelf](https://github.com/Bklieger/infinite-bookshelf) | 14 | 10 | 4 |
+| [Discord-AI-Chatbot](https://github.com/mishl-dev/Discord-AI-Chatbot) | 8 | 6 | 2 |
+| [AutoGroq](https://github.com/jgravelle/AutoGroq) | 2 | 0 | 2 |
+| [groq-moa](https://github.com/skapadia3214/groq-moa) | 1 | 1 | 0 |
+| **Total** | **47** | **36 (77 %)** | **11** |
+
+- All 16 findings from the Groq rules were right, including models that Groq has switched off.
+- One of the four high-severity findings was wrong: a token *limit* was taken for a secret. That is fixed
+  since; the table shows the results before the fix.
+- It also missed things. Four of the apps use a switched-off model, and the scan found it in two. The
+  others keep it in a config file or use LangChain.
+
+Five apps, last changed in 2024 or 2025, are a small sample. [ADR-042](docs/DECISIONS.md) has the versions and how each
+finding was judged.
 
 To run the checks yourself:
 

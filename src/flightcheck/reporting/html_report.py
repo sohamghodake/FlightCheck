@@ -100,7 +100,11 @@ LIMITATIONS = (
     "imported from other modules are not resolved; their call sites are still found and take "
     "the repository-level provider at low confidence.",
     "One-hop container literals: tools=TOOLS is followed only to a list/dict/tuple literal "
-    "bound to TOOLS before the call in the same function, an enclosing function or the module.",
+    "bound to TOOLS before the call in the same function, an enclosing function or the module. "
+    "model=MODEL is followed to a string constant in the same way.",
+    "Only direct calls are seen: the groq or openai SDK, or an HTTP post whose URL is visible at "
+    "the call. Calls made through LangChain or another framework, or through an app's own request "
+    "helper, are not checked, so “no findings” says little about such an app.",
     "Only literal values are inspected: store=cfg.store is unknown and never produces a "
     "contract violation.",
     "No inter-procedural data flow, no type inference, no evaluation of decorators, dynamic "

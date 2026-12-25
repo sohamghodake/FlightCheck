@@ -40,7 +40,7 @@ G6 (ADR-040).
   and a generic mock run (ADR-040). `bharatcode` is refused with exit 2; old reports stay readable.
 - **Structure**: docs/ARCHITECTURE.md. Rules, checks, gating and limits: docs/RULES.md. Report
   schema 1.0: docs/report.schema.json (drift-checked).
-- **Tests**: 2019 offline, plus 4 opt-in live tests in `tests/live`. `FLIGHTCHECK_NO_NETWORK=1` is set
+- **Tests**: 2041 offline, plus 4 opt-in live tests in `tests/live`. `FLIGHTCHECK_NO_NETWORK=1` is set
   for every test. 18 fixture apps in `tests/fixtures/apps`; exact expectations in
   `expected_findings.json` and `expected_runtime.json`; two real pre-G6 reports in
   `tests/fixtures/legacy_reports`.
@@ -53,6 +53,8 @@ G6 (ADR-040).
 - G6 (09ab2a2) and the demo recording (ebaaffd) are pushed; CI is green for both (2026-12-25).
 - **After G6** (ADR-041, 2026-12-25): FC-GEN-007 on a name or call is `low`/`low` instead of
   `high`/`low`; model checks follow `model=MODEL` to a string constant in the same file.
+- **Real apps** (ADR-042, 2026-12-25): 36 of 47 findings right on five public apps; the false HIGH on
+  token-count names (FC-SEC-002) is fixed; "only direct calls are seen" is a stated limit.
 - **Known broken**: nothing.
 - **Live probe**: `scripts/groq_probe.py`. Re-run it only with the developer's key and consent; the
   account allowed 10 requests per minute and 100 per day. Never paste a key.

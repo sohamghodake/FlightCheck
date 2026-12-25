@@ -115,7 +115,7 @@ Reserved (P1, not implemented): **FC-GEN-008** (tool calls executed without chec
 | ID         | Title                                | Detection                                                                                                                                                                                                                                               | Severity / confidence                                       | Fix                                                                       |
 | ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------- |
 | FC-SEC-001 | Hard-coded API key                   | A string literal containing `bc_live_` + ≥ 8 key characters (BharatCode's old prefix; still flagged and masked, because old code can hold one), `gsk_` + ≥ 8 (Groq prefix, from its placeholders, contract A4) or `sk-` + ≥ 16; or a string literal given to `api_key=`, a dict key or a name whose words end in "api key". Placeholders (`""`, `EMPTY`, `dummy`, `test`, `your_key_here`, `bc_live_your_key_here`, `gsk_your_secret_key_here`, `gsk_...`) are info. The literal is shown only as `bc_live_…[REDACTED]` / `gsk_…[REDACTED]` / `[REDACTED]`. | critical / high (prefix); high / medium (keyed literal); info (placeholder) | Read the key from the environment and rotate it: `GROQ_API_KEY` for Groq keys (prefix, a `GROQ` name or a `groq` client), the provider's variable otherwise. |
-| FC-SEC-002 | Credential written to logs or stdout | `print(…)`, `logging.<method>(…)` or `<log/logger>.<method>(…)` whose arguments reference a name/attribute whose words include api key, `secret`, `token` or `authorization`, or an environment read of such a variable (`print(f"{api_key[:4]}…")` is still flagged). | high / medium                                               | Never log credentials; log `request_id` instead.                          |
+| FC-SEC-002 | Credential written to logs or stdout | `print(…)`, `logging.<method>(…)` or `<log/logger>.<method>(…)` whose arguments reference a name/attribute whose words include api key, `secret`, `token` or `authorization` (not `token` right next to a counting word, e.g. `TOKEN_LIMIT`, `max_token`; ADR-042), or an environment read of such a variable (`print(f"{api_key[:4]}…")` is still flagged). | high / medium                                               | Never log credentials; log `request_id` instead.                          |
 
 Reserved (P1, not implemented): **FC-SEC-003** (`.env` present but not ignored). FC-SEC-004 (P2)
 needs non-Python scanning.
@@ -281,8 +281,13 @@ These are copied from plan §16.2 and ADR-011. A plain-text version is shown in 
   only its assembled value is, when it reaches an output. Short or unprefixed literals are
   masked only where a rule sees them assigned to a key-like name (ADR-026).
 - **Groq rules see literal requests only.** `chat.completions.parse(response_format=Model)` and
-  other SDK-built requests (Pydantic models, `extra_body`) are not inspected; a model name held in
-  a variable gets no model-dependent check. Model facts are a snapshot dated 18 Nov 2026.
+  other SDK-built requests (Pydantic models, `extra_body`) are not inspected. A model name is
+  followed to a string constant in the same file (one hop, see above); any other variable gets no
+  model-dependent check. Model facts are a snapshot dated 18 Nov 2026.
+- **Only direct calls are seen**: the `groq` or `openai` SDK, or an HTTP post whose URL is visible at
+  the call. Calls made through LangChain (`ChatGroq`) or another framework, or through an app's own
+  request helper (`requests.post(self.api_url, …)`), are not checked, so "no findings" says little
+  about such an app (ADR-042).
 - **The Groq mock is a documentation model.** Phase G5 checked single
   answers against the live API (25 Dec 2026, docs/GROQ_LIVE_RESULTS.md), not the mock as a whole.
   Known difference: a broken Chat stream ends with the documented `x_groq.error` chunk here, while

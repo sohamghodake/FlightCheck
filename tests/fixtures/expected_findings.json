@@ -745,7 +745,8 @@
         "kind": "static"
       }
     ],
-    "FC-SEC-002/good_log_request_id.py": []
+    "FC-SEC-002/good_log_request_id.py": [],
+    "FC-SEC-002/good_token_limit.py": []
   },
   "apps": {
     "_comment": "Fixture apps (plan §25.1), scanned one app directory at a time; paths are relative to the app directory. 'clean': true means the app must produce 0 non-info findings (plan §26.2).",

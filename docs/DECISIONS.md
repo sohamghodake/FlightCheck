@@ -1504,3 +1504,39 @@ Format:
 - Consequences: One expected severity changed (`FC-GEN-007/bad_name_output.py`, high → low). The app
   `groq_bad_builtin_tools`, whose flaw only `test` could show, now also gives FC-GQ-003 and an info
   FC-GQ-006 in a scan. No other expected finding changed.
+
+## ADR-042 — First check on real apps; a token count is not a credential
+
+- Date: 2026-12-25 · Phase: after G6 · Status: accepted
+- Context: Every accuracy number so far came from FlightCheck's own fixtures. `flightcheck scan` (a1016a3)
+  was run on five public apps. No app code was run. Selection, fixed before scanning: the most-starred
+  Python results of a GitHub search for "groq" whose name or description says they are apps built on
+  Groq (no SDKs, no multi-provider tools). Each finding was read against the source by one reader and not independently
+  reviewed; whether a model is switched off was judged by the catalogue of 18 Nov 2026.
+
+  | App (commit) | Findings | Right | Not a real problem |
+  | ------------ | -------- | ----- | ------------------ |
+  | build-with-groq/g1 (854e694) | 22 | 19 | FC-GEN-001 ×3: cut-off JSON fails to parse and is retried |
+  | Bklieger/infinite-bookshelf (400b272) | 14 | 10 | FC-GEN-004 ×3: the caller, in another file, has the `try`; FC-GEN-001 ×1: cut-off JSON is caught |
+  | mishl-dev/Discord-AI-Chatbot (c920a5c) | 8 | 6 | FC-GEN-007 ×1 (low): already a string; FC-GEN-001 ×1: a small test script |
+  | jgravelle/AutoGroq (ecf1639) | 2 | 0 | FC-SEC-002 ×1 (high): `RETRY_TOKEN_LIMIT`; FC-SEC-001 ×1 (info): an empty default |
+  | skapadia3214/groq-moa (29b2489) | 1 | 1 | |
+
+  36 of 47 were right (77 %); without info findings 27 of 37 (73 %). By rule: FC-GQ 16 of 16, FC-GEN-005
+  10 of 10 (9 of them info), FC-GEN-003 and 006 1 of 1 each, FC-GEN-001 6 of 11, FC-GEN-004 2 of 5,
+  FC-GEN-007 0 of 1, FC-SEC 0 of 2. Missed: the switched-off models of Discord-AI-Chatbot (config.yml) and groq-moa
+  (LangChain), two more agents of infinite-bookshelf that get theirs as an argument, and every Groq
+  call of AutoGroq (`requests.post(self.api_url, …)` in a provider class).
+- Decision:
+  1. **FC-SEC-002: `token` directly next to a counting word is not a credential** (changes ADR-026
+     item 3). Before it: max, min, num, total, per. After it: limit(s), count(s), budget, usage, length,
+     size, total. Any other credential word in the name still counts (`secret_token_count`). The name
+     check is used by this rule only, not for masking, so redaction is unchanged.
+  2. **The other false positives stay documented limits.** Seeing a `try` in a caller needs
+     inter-procedural analysis (ADR-011), and treating every `json.loads` as a truncation check would
+     hide real problems.
+  3. **"Only direct calls are seen" is now a stated limit** in the README, docs/RULES.md and the HTML
+     report, because "No findings" on a LangChain app looks like a pass.
+  4. The README shows the numbers as measured, before the fix of item 1.
+- Consequences: Five apps are a small sample, last changed in 2024 or 2025, so switched-off models are
+  more common in it than in current code. The numbers describe this sample only.
