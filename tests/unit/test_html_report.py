@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from importlib import resources
 from typing import Any
 
 import pytest
@@ -635,3 +636,11 @@ def test_write_html_refuses_a_symlink_outside(tmp_path):
     with pytest.raises(PathOutsideRootError):
         write_html(_report(), inner / "r.html")
     assert not outside.exists()
+
+
+def test_summary_cards_are_wide_enough_for_their_widest_table() -> None:
+    """The "By verification level" table spilled out of its 230 px card (fixed in G6)."""
+    template = resources.files("flightcheck.reporting") / "templates" / "report.html.j2"
+    css = template.read_text(encoding="utf-8")
+    assert "minmax(min(290px, 100%), 1fr)" in css
+    assert ".card th { padding: 2px 4px; }" in css

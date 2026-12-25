@@ -1,47 +1,147 @@
 # FlightCheck
 
-> Test any AI integration. Ship with confidence.
+[![CI](https://github.com/sohamghodake/FlightCheck/actions/workflows/ci.yml/badge.svg)](https://github.com/sohamghodake/FlightCheck/actions/workflows/ci.yml)
 
-FlightCheck is a local-first, CLI-first Python tool that inspects a Python AI application's source
-code and its actual HTTP traffic to find integration mistakes against BharatCode's documented API
-contract (for example `store:true` or `previous_response_id` on `/responses`, truncated output
-treated as complete, tool results without a matching `call_id`, or no handling for `503` busy
-responses). It reports evidence-backed findings, keeps "proven" separate from "suspected", and can
-explain findings with a BharatCode or Groq model (`explain --llm bharatcode|groq`) only when you
-explicitly opt in.
+An app that calls an AI API can look fine in a quick try and still break later: the model gets
+switched off, an answer is cut in half and treated as complete, a tool result goes to the wrong call.
 
-Built for the BharatCode Build League (Round 1), direction: Coding & developer tools.
+FlightCheck is a command-line tool that finds such mistakes in Python apps that use
+[Groq](https://console.groq.com/docs), by reading the code and by running the app against a local fake
+Groq. It works offline and needs no API key.
 
-## Status
+![flightcheck scan finds three mistakes in the broken example app and none in the fixed one](docs/assets/demo.svg)
 
-**Under construction.** Only `flightcheck --version` works today. The planned commands are
-`scan`, `test`, `explain` and `report`; see [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md)
-for progress and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
+This is real output for [examples/broken_app](examples/broken_app/main.py) and
+[examples/fixed_app](examples/fixed_app/main.py). There is also a
+[sample HTML report](docs/assets/sample-report.html) (download it and open it in a browser) and a
+[60-second demo script](docs/DEMO.md).
 
-## Install (development)
+## Quick start
 
-Requires Python 3.11 or newer.
-
-With pip:
+You need Python 3.11 or newer. A virtual environment is a good idea.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
+git clone https://github.com/sohamghodake/FlightCheck && cd FlightCheck
+pip install .
+flightcheck scan examples/broken_app
+```
+
+To use it on your own app, install it straight from GitHub (it is not on PyPI) and point it at your
+code:
+
+```bash
+pip install "git+https://github.com/sohamghodake/FlightCheck"
+flightcheck scan path/to/your/app
+```
+
+## One mistake, before and after
+
+When a model asks for a tool, the app must send the result back with the ID of that call. The example
+app sends the tool's name instead:
+
+```python
+"tool_call_id": call.function.name,
+```
+
+Nothing in the code looks wrong, so `scan` cannot see it. `test` runs the app and reads what it really
+sends (the example app needs the `openai` package):
+
+```bash
+pip install openai
+flightcheck test examples/broken_app --allow-exec --no-scan --scenario S04
+```
+
+Part of the output:
+
+```text
+ FAILED       HIGH     FC-RT-012 [S04] The tool result's call_id ("get_order") does not match the
+issued call_id (call_fc_S04_1); Groq requires a tool message's tool_call_id to match the call's id
+(contract T5).
+      expected: call_fc_S04_1 · observed: "get_order"
+      traffic #1: POST /openai/v1/chat/completions → 200 issued call_ids=call_fc_S04_1
+      traffic #2: POST /openai/v1/chat/completions → 200 tool result call_id="get_order"
+```
+
+The fix:
+
+```python
+"tool_call_id": call.id,
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+  code[Your app's code] --> scan["<b>scan</b><br/>reads the code,<br/>never runs it"]
+  code --> test["<b>test</b><br/>runs the app against<br/>a local fake Groq"]
+  scan --> json[(JSON report)]
+  test --> json
+  json --> explain["<b>explain</b><br/>optional: explains findings,<br/>with Groq if you agree"]
+  json --> report["<b>report</b><br/>HTML or terminal"]
+```
+
+| Command | What it does | Runs your code | Uses the network |
+| ------- | ------------ | -------------- | ---------------- |
+| `flightcheck scan PATH` | Checks the source against Groq's documented rules | no | no |
+| `flightcheck test PATH --allow-exec` | Runs the app through failure scenarios: a busy server, a rate limit, a cut-off answer, a broken stream, a tool call | yes, only with `--allow-exec` | only your own machine |
+| `flightcheck explain REPORT` | Explains a report's findings, from built-in texts or with Groq | no | only with `--llm groq` and your consent |
+| `flightcheck report REPORT` | Turns a saved report into HTML | no | no |
+
+They are separate because they ask for different amounts of trust. Reading code is always safe, running
+it is not, and sending parts of it to an outside service is a third decision. You choose each one.
+
+For `test`, a small `flightcheck.toml` says how to start your app:
+[example](examples/broken_app/flightcheck.toml). To run FlightCheck in CI, see [docs/CI.md](docs/CI.md).
+
+## Design choices
+
+- **A scan never runs your code.** It only parses it. A test plants code that would leave a trace if it
+  ever ran, and another test keeps the scanner from importing anything that could run it.
+- **Three kinds of evidence stay apart**: seen in the source, seen against the local mock, seen live.
+  A passed mock check is never presented as "works on Groq".
+- **AI never changes a result.** Findings come from fixed rules. An AI explanation is labelled, checked
+  against a schema, kept in its own section, and cannot add, remove or re-rate a finding.
+- **Nothing is sent without consent.** `explain` is offline by default, even when `GROQ_API_KEY` is set.
+  With `--llm groq` it shows where the data goes and asks first; `--dry-run` prints the exact request.
+  Known key formats and secret-looking values are masked in every output.
+- **Facts carry a date.** Every Groq rule points to a row in [the contract](docs/GROQ_CONTRACT.md), which
+  says when it was read. Behaviour seen in only one live answer says "observed once".
+
+## Limits
+
+- Python only. For apps that use another OpenAI-compatible API, only the general checks run.
+- It reads literal values. A model name kept in a variable or a config file gets no model check.
+- It looks at one function at a time. If you check for a cut-off answer in a helper function,
+  FlightCheck reports it as missing. This known false positive is kept as a test case.
+- The Groq contract is a snapshot of the documentation of 18 November 2026. Groq's models and limits
+  change often.
+- The live facts come from one run on 25 December 2026, on one free-tier account, and most were seen
+  only once.
+- The fake Groq follows the documentation. It is not Groq, and passing `test` does not prove that your
+  app works in production.
+- `test` limits what the app can reach, but it is not a sandbox. Only run code you trust.
+
+## Tests and evaluation
+
+- 1,998 tests run offline on Python 3.11, 3.12 and 3.13. They include one that plants fake secrets
+  everywhere and checks that none reaches any output.
+- [The evaluation](docs/EVALUATION.md) finds 96 of 96 expected findings and matches 348 of 348 expected
+  runtime results, on 18 small apps and a set of rule examples.
+
+That 100 % is measured on FlightCheck's own examples, written together with the rules. It shows that
+nothing broke. It says nothing about accuracy on real projects, which has not been measured.
+
+To run the checks yourself:
+
+```bash
 pip install -e ".[dev]"
-flightcheck --version
-```
-
-With [uv](https://docs.astral.sh/uv/):
-
-```bash
-uv venv
-source .venv/bin/activate
-uv pip install -e ".[dev]"
-flightcheck --version
-```
-
-## Development checks
-
-```bash
 ruff check . && ruff format --check . && pytest -m "not live" -q
+python scripts/eval_fixtures.py --check --runtime
 ```
+
+## Read more
+
+- [Architecture](docs/ARCHITECTURE.md): the parts and what each may import
+- [Decisions](docs/DECISIONS.md): what was decided, why, and what was rejected
+- [Rules](docs/RULES.md): every rule and runtime check, with its limits
+- [Groq contract](docs/GROQ_CONTRACT.md): the documented facts behind the rules

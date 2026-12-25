@@ -1,7 +1,7 @@
 # Phase G6 handoff — BharatCode removed, repo made interview ready
 
 - Date / session: 2026-12-25, Claude Code chat 5 of the Groq split (G6 only).
-- Status: partial. Part A (removal) is done; part B (README, demo, metadata) follows.
+- Status: done. Part A (removal) and part B (README, demo, metadata), one commit each; not pushed.
 - What was built (files, public functions):
   - Removed: `scanner/rules/bharatcode.py`, `providers/bharatcode.py`, the BharatCode mock routes,
     profiles, constants and excerpts, FC-RT-001/003/004/005, 27 `FC-BC-*` rule fixtures,
@@ -12,6 +12,10 @@
     `scenarios.check_ids_for`, neutral texts in `validators.meta_for`.
   - `core.config`: `REMOVED_PROVIDER`, `_reject_removed_provider`; `cli/render.py`: `parse_provider`,
     `parse_llm`; `diagnostics/context.py`: `is_legacy_report`, `LEGACY_NOTE`.
+  - Part B: README.md rewritten; `examples/broken_app` and `examples/fixed_app` (one small Groq app,
+    four mistakes: three that `scan` finds, one that only `test` finds); `scripts/make_demo.py`
+    (`make_svg`, `make_html`, `check_public`) writes docs/assets/demo.svg and, with `--allow-exec`,
+    docs/assets/sample-report.html; docs/DEMO.md; pyproject classifiers and URLs.
 - Tests added (files, count) and gate results:
   - New: `tests/cli/test_removed_provider.py` (27: refusals, old reports), `tests/unit/test_terminal.py`
     (4), `tests/providers/test_openai_shape.py` (95, ported from `test_bharatcode_adapter.py`).
@@ -35,8 +39,14 @@
     96/96 static and 348/348 runtime (was 159/159 and 393/393; both dropped only with the retired
     rules, checks and fixtures), dogfood scan, and `pip install .` in a fresh venv with
     `flightcheck --version` and a scan.
+  - Part B: `tests/cli/test_examples.py` (10: exact findings, the runtime failures, the committed image
+    against today's output, no key-shaped strings, no local paths) and one HTML report test; 1998 tests.
+    All gates green again. Every README and DEMO command was run in a fresh venv on a clean clone.
 - Decisions made (ADR ids): ADR-040 (removal; generic runs, approved by the developer on 2026-12-25;
   reports stay 1.x; `explain` defaults to none; `bc_live_` still masked; status of older ADRs).
+  Part B, no ADR: classifier "3 - Alpha" instead of "2 - Pre-Alpha" (the four commands work and are
+  tested, but there is no release and no accuracy measured on real projects); version stays 0.1.0; no
+  licence, tag or release (developer's decision).
 - Every changed expected result (scratch script comparing 261e89a's manifests with the new ones):
   - `expected_findings.json`: all 97 surviving rule fixtures identical. Apps: 16 of 18 identical (8 of
     them after a rename); the other two only swap retired FC-BC findings for Groq ones:
@@ -73,9 +83,15 @@
   - Bug fixed: explanations written by Groq were labelled "BharatCode <model>" in the terminal and "no
     model (deterministic fallback)" in the HTML report. `reporting/{terminal,html_report}.py`;
     `tests/unit/test_terminal.py`, `tests/unit/test_html_report.py`.
+  - The "By verification level" table spilled out of its card in the HTML report (seen in the sample
+    report); wider cards in `report.html.j2`; `test_html_report.py`.
 - Known issues / limitations:
+  - `pip install "git+https://github.com/..."` can only be checked after the push; it was tested from a
+    local clone.
+  - GitHub shows docs/assets/sample-report.html as source, so the README says to download it.
   - `provider_conflict` can no longer happen with real code (only Groq gives `high` signals); kept as a
     safeguard, unit-tested.
   - No rule reports a `hypothesis` any more; the kind and `--fail-on-hypotheses` stay.
   - A generic run checks no contract at all, so it says nothing about, say, OpenAI's own limits.
-- Exact next step for the next phase: part B of G6.
+- Exact next step for the next phase: none planned. Optional work is listed in
+  docs/IMPLEMENTATION_STATUS.md.

@@ -1,0 +1,10 @@
+# How `flightcheck test` starts this app. FlightCheck points GROQ_OPENAI_BASE_URL at its local mock
+# and sets a fake GROQ_API_KEY; nothing reaches Groq. The app needs the `openai` package.
+[test]
+command = ["python", "main.py", "Where is order 1042?"]
+timeout_s = 20
+base_url_env = ["GROQ_OPENAI_BASE_URL"]
+
+# What a correct app does when the answer is cut off: it must not exit 0 as if all went well.
+[test.expect]
+on_truncation = "nonzero_exit"

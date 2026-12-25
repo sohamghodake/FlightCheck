@@ -1,4 +1,4 @@
-# Implementation status — updated 2026-12-25 (Phase G6, part A)
+# Implementation status — updated 2026-12-25 (Phase G6)
 
 | Phase | Title                                                                     | Status      | Date       | Commit                                         | Notes                                                    |
 | ----- | ------------------------------------------------------------------------- | ----------- | ---------- | ---------------------------------------------- | -------------------------------------------------------- |
@@ -22,7 +22,7 @@
 | G3    | Groq static rules (`FC-GQ-*`), GEN/SEC adaptations                        | done        | 2026-11-18 | `feat(rules): Groq contract rules (phase G3)`  | 1691 tests; ADR-037; FC-GQ-016 held (G5), FC-GQ-020 reserved; see PHASE_G3.md |
 | G4    | Groq mock, scenarios and runtime checks                                   | done        | 2026-11-18 | `feat(runtime): Groq mock, scenarios and runtime checks (phase G4)` | 1907 tests; ADR-038; FC-RT-045 (P1) deferred; see PHASE_G4.md |
 | G5    | Groq adapter, `explain --llm groq`, live verification                     | done        | 2026-12-25 | `feat: Groq adapter, explain --llm groq and live verification (phase G5)` | 2077 tests; ADR-039; live probe ran 2026-12-25; FC-GQ-016 retired; see PHASE_G5.md |
-| G6    | BharatCode removal (A), README and demo (B)                               | in progress | 2026-12-25 | `feat!: remove BharatCode, Groq is the only provider (phase G6)` | Part A done; ADR-040; part B next; see PHASE_G6.md |
+| G6    | BharatCode removal (A), README and demo (B)                               | done        | 2026-12-25 | `feat!: remove BharatCode, Groq is the only provider (phase G6)`, `docs: Groq README, reproducible demo and project cleanup (phase G6)` | 1998 tests; ADR-040; see PHASE_G6.md |
 
 The commit column names the phase commit by its message; find its hash with
 `git log --oneline --grep "phase <N>"`.
@@ -40,7 +40,7 @@ G6 (ADR-040).
   and a generic mock run (ADR-040). `bharatcode` is refused with exit 2; old reports stay readable.
 - **Structure**: docs/ARCHITECTURE.md. Rules, checks, gating and limits: docs/RULES.md. Report
   schema 1.0: docs/report.schema.json (drift-checked).
-- **Tests**: 1987 offline, plus 4 opt-in live tests in `tests/live`. `FLIGHTCHECK_NO_NETWORK=1` is set
+- **Tests**: 1998 offline, plus 4 opt-in live tests in `tests/live`. `FLIGHTCHECK_NO_NETWORK=1` is set
   for every test. 18 fixture apps in `tests/fixtures/apps`; exact expectations in
   `expected_findings.json` and `expected_runtime.json`; two real pre-G6 reports in
   `tests/fixtures/legacy_reports`.
@@ -48,16 +48,19 @@ G6 (ADR-040).
 - **CI**: `.github/workflows/ci.yml` runs lint, format, tests, both evaluation gates and the dogfood
   scan on Python 3.11/3.12/3.13. G5 (261e89a) is pushed and its CI is green on all three (confirmed
   by the developer, 2026-12-25).
+- **Demo**: `examples/{broken_app,fixed_app}`, `scripts/make_demo.py` → `docs/assets/`, docs/DEMO.md.
+  `tests/cli/test_examples.py` fails when the committed image no longer matches the output.
+- G6 is committed, not pushed; its CI has not run yet.
 - **Known broken**: nothing.
 - **Live probe**: `scripts/groq_probe.py`. Re-run it only with the developer's key and consent; the
   account allowed 10 requests per minute and 100 per day. Never paste a key.
 - **Plan**: `docs/FLIGHTCHECK_IMPLEMENTATION_PHASE_PLAN.md`, local-only and git-ignored (ADR-000);
   BharatCode-era reference.
 
-## Next phase
+## What remains
 
-- G6 part B: README, reproducible demo, project metadata. It is the last planned work.
-- Everything after that is optional (P1): the `ci` command, Markdown output, the tool-using
+- No phase is planned after G6. Everything that remains is optional (P1): the `ci` command,
+  Markdown output, the tool-using
   diagnostic agent, FC-GEN-008/009, FC-SEC-003, FC-GQ-020, FC-RT-010/031/042/043/045, scenarios
   S02b/S07–S10, `use_current_python`, `--force-exec`, `flightcheck test --config FILE`, the generic
   OpenAI-compatible adapter and the `providers` command, the live `error`-event form as a mock

@@ -1,0 +1,1307 @@
+<!doctype html><html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="FlightCheck 0.1.0">
+<title>FlightCheck report — broken_app</title>
+<style>
+:root {
+  --bg: #ffffff; --fg: #1a1a1a; --muted: #555b61; --line: #d4d7db; --panel: #f5f6f7;
+  --code-bg: #f2f3f5; --link: #0b57a4;
+  --critical-bg: #7a0010; --critical-fg: #ffffff;
+  --high-bg: #b3261e; --high-fg: #ffffff;
+  --medium-bg: #f4d27a; --medium-fg: #3d2b00;
+  --low-bg: #cfe3f7; --low-fg: #0b3a66;
+  --info-bg: #e6e8eb; --info-fg: #333a40;
+  --passed-bg: #d6f0dd; --passed-fg: #0f4d22;
+  --failed-bg: #b3261e; --failed-fg: #ffffff;
+  --needs_review-bg: #f4d27a; --needs_review-fg: #3d2b00;
+  --skipped-bg: #e6e8eb; --skipped-fg: #333a40;
+  --unsupported-bg: #e3dcf2; --unsupported-fg: #3a2669;
+  --error-bg: #5c1a63; --error-fg: #ffffff;
+  --ai-bg: #fbf3ff; --ai-line: #8a3fb5; --ai-fg: #4f1d6b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171a; --fg: #e8eaed; --muted: #a9b0b8; --line: #3a3f45; --panel: #1f2226;
+    --code-bg: #24282d; --link: #8ab8f0;
+    --info-bg: #3a3f45; --info-fg: #e8eaed;
+    --skipped-bg: #3a3f45; --skipped-fg: #e8eaed;
+    --low-bg: #16385a; --low-fg: #dcecff;
+    --passed-bg: #16432a; --passed-fg: #d6f5df;
+    --unsupported-bg: #352a52; --unsupported-fg: #e6ddff;
+    --ai-bg: #26192e; --ai-line: #b77ddb; --ai-fg: #ecd7fa;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; }
+h2 { font-size: 1.25rem; margin: 36px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.05rem; margin: 20px 0 8px; }
+a { color: var(--link); }
+p, li, dd, td { overflow-wrap: break-word; }
+table { table-layout: auto; }
+.muted { color: var(--muted); }
+nav ul { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line);
+  overflow-wrap: break-word; word-break: normal; }
+th { font-weight: 600; background: var(--panel); }
+td.num, th.num { text-align: right; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+dl.meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 16px; margin: 8px 0; }
+dl.meta dt { color: var(--muted); }
+dl.meta dd { margin: 0; overflow-wrap: anywhere; }
+pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; }
+pre { background: var(--code-bg); padding: 8px 10px; border-radius: 4px; margin: 6px 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32rem; overflow: auto; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 12px; }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: var(--panel); }
+.card h3 { margin: 0 0 6px; font-size: 0.95rem; }
+.card table { margin: 0; }
+.card th { padding: 2px 4px; }
+.card td { border: 0; padding: 2px 4px; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 0.78rem;
+  font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.sev-critical { background: var(--critical-bg); color: var(--critical-fg); }
+.sev-high { background: var(--high-bg); color: var(--high-fg); }
+.sev-medium { background: var(--medium-bg); color: var(--medium-fg); }
+.sev-low { background: var(--low-bg); color: var(--low-fg); }
+.sev-info { background: var(--info-bg); color: var(--info-fg); }
+.st-passed { background: var(--passed-bg); color: var(--passed-fg); }
+.st-failed { background: var(--failed-bg); color: var(--failed-fg); }
+.st-needs_review { background: var(--needs_review-bg); color: var(--needs_review-fg); }
+.st-skipped { background: var(--skipped-bg); color: var(--skipped-fg); }
+.st-unsupported { background: var(--unsupported-bg); color: var(--unsupported-fg); }
+.st-error { background: var(--error-bg); color: var(--error-fg); }
+.ver { border-color: var(--line); color: var(--fg); background: transparent; font-weight: 500; }
+.ver-hypothesis { border-style: dashed; }
+.finding, .check { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+.finding header, .check header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.rule { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ai { border: 1px solid var(--ai-line); border-left-width: 5px; border-radius: 6px; padding: 10px 14px;
+  margin: 12px 0; background: var(--ai-bg); }
+.ai-label { color: var(--ai-fg); font-weight: 600; }
+.notice { border-left: 4px solid var(--line); padding: 6px 12px; background: var(--panel); }
+details { margin: 6px 0; }
+summary { cursor: pointer; color: var(--link); }
+footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted);
+  font-size: 0.9rem; }
+@media print { pre { max-height: none; } details { display: block; } }
+</style>
+</head>
+<body>
+<main>
+
+<header id="top">
+  <h1>FlightCheck report — broken_app</h1>
+  <p class="muted">FlightCheck 0.1.0 · test · generated 2026-12-25 09:34:22 UTC</p>
+  <nav aria-label="Sections">
+    <ul>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#providers">Providers</a></li>
+      <li><a href="#findings">Findings</a></li>
+      <li><a href="#scenarios">Runtime scenarios</a></li>
+      <li><a href="#ai">AI suggestions</a></li>
+      <li><a href="#diagnostics">Diagnostics</a></li>
+      <li><a href="#limitations">Limitations</a></li>
+    </ul>
+  </nav>
+</header>
+
+<section id="metadata" aria-labelledby="metadata-h">
+  <h2 id="metadata-h">Report metadata</h2>
+  <dl class="meta">
+    <dt>Command</dt><dd>test</dd>
+    <dt>Repository</dt><dd>broken_app</dd>
+    <dt>Python files scanned</dt><dd>1 (2165 bytes)</dd>
+    <dt>Files skipped</dt><dd>none</dd>
+    <dt>Generated at</dt><dd>2026-12-25 09:34:22 UTC</dd>
+    <dt>FlightCheck</dt><dd>0.1.0 (report schema 1.0)</dd>
+    <dt>Python</dt><dd>3.12.14 on darwin</dd>
+    <dt>Mock fidelity</dt><dd>documentation_model</dd>
+    <dt>Options</dt><dd><code>include_scan=true</code> <code>max_requests=25</code> <code>mock_provider=&#34;groq&#34;</code> <code>scenarios=[&#34;S01&#34;, &#34;S02&#34;, &#34;S03&#34;, &#34;S04&#34;, &#34;S05&#34;, &#34;S06&#34;, &#34;S11&#34;]</code> <code>timeout_s=20</code></dd>
+  </dl>
+</section>
+
+<section id="summary" aria-labelledby="summary-h">
+  <h2 id="summary-h">Summary</h2>
+  <p>9 finding(s), highest severity high · 24 runtime check(s).
+  AI suggestions are listed in their own section and are not counted here.</p>
+  <div class="cards">
+    <div class="card">
+      <h3>Findings by severity</h3>
+      <table>
+        <tr><td><span class="badge sev-critical">critical</span></td><td class="num">0</td></tr>
+        <tr><td><span class="badge sev-high">high</span></td><td class="num">7</td></tr>
+        <tr><td><span class="badge sev-medium">medium</span></td><td class="num">2</td></tr>
+        <tr><td><span class="badge sev-low">low</span></td><td class="num">0</td></tr>
+        <tr><td><span class="badge sev-info">info</span></td><td class="num">0</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Findings by kind</h3>
+      <table>
+        <tr><td>static</td><td class="num">3</td></tr>
+        <tr><td>runtime</td><td class="num">6</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Hypotheses (unverified)</h3>
+      <table>
+        <tr><td>hypothesis</td><td class="num">0</td></tr>
+      </table>
+      <p class="muted">Kept separate: not confirmed by the contract or by traffic, and not counted by <code>--fail-on</code> unless <code>--fail-on-hypotheses</code>.</p>
+    </div>
+    <div class="card">
+      <h3>Runtime checks by status</h3>
+      <table>
+        <tr><td><span class="badge st-failed">failed</span></td><td class="num">6</td></tr>
+        <tr><td><span class="badge st-error">error</span></td><td class="num">0</td></tr>
+        <tr><td><span class="badge st-needs_review">needs review</span></td><td class="num">5</td></tr>
+        <tr><td><span class="badge st-passed">passed</span></td><td class="num">11</td></tr>
+        <tr><td><span class="badge st-unsupported">unsupported</span></td><td class="num">0</td></tr>
+        <tr><td><span class="badge st-skipped">skipped</span></td><td class="num">2</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>By verification level</h3>
+      <table>
+        <tr><th></th><th class="num">findings</th><th class="num">checks</th></tr>
+        <tr><td><span class="badge ver">static</span></td><td class="num">3</td><td class="num">0</td></tr>
+        <tr><td><span class="badge ver">observed with mock</span></td><td class="num">6</td><td class="num">24</td></tr>
+        <tr><td><span class="badge ver">observed live</span></td><td class="num">0</td><td class="num">0</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="providers" aria-labelledby="providers-h">
+  <h2 id="providers-h">Providers and capability profile</h2>
+  <table>
+    <tr><th>Provider</th><th>Confidence</th><th>Location</th><th>Signals</th></tr>
+    <tr><td>groq</td><td>high</td><td><code>main.py:32</code></td><td>base_url read from env var GROQ_OPENAI_BASE_URL; api_key read from env var GROQ_API_KEY</td></tr>
+    <tr><td>groq</td><td>high</td><td><code>main.py:51</code></td><td>base_url read from env var GROQ_OPENAI_BASE_URL; api_key read from env var GROQ_API_KEY</td></tr>
+    <tr><td>groq</td><td>high</td><td><code>.</code></td><td>base_url read from env var GROQ_OPENAI_BASE_URL; api_key read from env var GROQ_API_KEY</td></tr>
+  </table>
+  <p class="muted">No capability profile in this report.</p>
+</section>
+
+<section id="findings" aria-labelledby="findings-h">
+  <h2 id="findings-h">Findings</h2>
+  <h3><code>main.py</code> <span class="muted">(3)</span></h3>
+  <article class="finding" id="f-9b36bbfd31">
+    <header>
+      <span class="badge sev-medium">medium</span>
+      <span class="rule">FC-GEN-001</span>
+      <span>Chat Completions truncation not checked</span>
+<span class="muted">L51</span>      <span class="badge ver ver-static">static</span>
+      <span class="muted">confidence medium</span>
+    </header>
+    <p>No `finish_reason` check observed in `answer`: the reply is read, but a `finish_reason` of &#34;length&#34; (output cut short, even with HTTP 200) may go unnoticed. `length` is a documented Groq finish_reason (contract C11).</p>
+<p><strong>Remediation:</strong> Check `choice.finish_reason == &#34;length&#34;`: keep the partial output, do not execute tool calls, and raise max_completion_tokens (within the model&#39;s maximum on Groq&#39;s models page) or shorten the input.</p>    <div class="muted">source <code>main.py:51</code></div>
+<pre>response = client.chat.completions.create(
+    model=&#34;mixtral-8x7b-32768&#34;,
+    messages=messages,
+    tools=TOOLS,
+    max_completion_tokens=1000,
+)</pre>    <div class="muted">documentation — Documented at https://console.groq.com/docs/api-reference</div>
+<p><a href="https://console.groq.com/docs/api-reference" rel="noopener noreferrer">Documentation</a></p>  </article>
+  <article class="finding" id="f-68ee4fa047">
+    <header>
+      <span class="badge sev-high">high</span>
+      <span class="rule">FC-GQ-006</span>
+      <span>Model not in Groq&#39;s catalogue, decommissioned or preview</span>
+<span class="muted">L51</span>      <span class="badge ver ver-static">static</span>
+      <span class="muted">confidence high</span>
+    </header>
+    <p>model &#39;mixtral-8x7b-32768&#39; is decommissioned on Groq (deprecations page, contract M2): requests to decommissioned model IDs return errors. Pick a replacement from the catalogue of 18 Nov 2026.</p>
+<p><strong>Remediation:</strong> Use a production model from Groq&#39;s models page (e.g. openai/gpt-oss-20b), or one returned by GET /models for your key; migrate before a model&#39;s shutdown date.</p>    <div class="muted">source <code>main.py:51</code></div>
+<pre>response = client.chat.completions.create(
+    model=&#34;mixtral-8x7b-32768&#34;,
+    messages=messages,
+    tools=TOOLS,
+    max_completion_tokens=1000,
+)</pre>    <div class="muted">documentation — Documented at https://console.groq.com/docs/deprecations</div>
+<p><a href="https://console.groq.com/docs/deprecations" rel="noopener noreferrer">Documentation</a></p>  </article>
+  <article class="finding" id="f-449815de0f">
+    <header>
+      <span class="badge sev-high">high</span>
+      <span class="rule">FC-GEN-007</span>
+      <span>Tool result output is not a string</span>
+<span class="muted">L68</span>      <span class="badge ver ver-static">static</span>
+      <span class="muted">confidence high</span>
+    </header>
+    <p>The `tool` message `content` is a non-string literal: Groq documents the tool message `content` as a string (contract T5), so this request may be rejected or misread.</p>
+<p><strong>Remediation:</strong> Send a string: `&#34;output&#34;: json.dumps(result)` with the matching `call_id` (Chat: `&#34;content&#34;: json.dumps(result)`).</p>    <div class="muted">source <code>main.py:68</code></div>
+<pre>&#34;content&#34;: {&#34;status&#34;: get_order(call.function.arguments)},</pre>    <div class="muted">documentation — Documented at https://console.groq.com/docs/tool-use/local-tool-calling</div>
+<p><a href="https://console.groq.com/docs/tool-use/local-tool-calling" rel="noopener noreferrer">Documentation</a></p>  </article>
+  <h3><code>(repository)</code> <span class="muted">(6)</span></h3>
+  <article class="finding" id="f-3b8dca1560">
+    <header>
+      <span class="badge sev-high">high</span>
+      <span class="rule">FC-RT-007</span>
+      <span>Model in Groq&#39;s catalogue</span>
+      <span class="badge ver ver-runtime_mock">observed with mock</span>
+      <span class="muted">confidence high</span>
+    </header>
+    <p>[S01] 1 request(s) sent a model that is missing or not usable on Groq (&#34;mixtral-8x7b-32768&#34;): decommissioned on Groq in seq 1: requests to decommissioned IDs return errors (contract M2).</p>
+<p><strong>Remediation:</strong> Always send model, and use a model from Groq&#39;s catalogue that is not decommissioned (GET /models lists the models active for your key, contract M2, M6; FlightCheck&#39;s catalogue is dated 18 Nov 2026).</p><p class="muted">Runtime check: <code>S01:FC-RT-007</code></p>    <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre><p><a href="https://console.groq.com/docs/models" rel="noopener noreferrer">Documentation</a></p>  </article>
+  <article class="finding" id="f-22a775eee3">
+    <header>
+      <span class="badge sev-medium">medium</span>
+      <span class="rule">FC-RT-020</span>
+      <span>Truncation surfaced</span>
+      <span class="badge ver ver-runtime_mock">observed with mock</span>
+      <span class="muted">confidence high</span>
+    </header>
+    <p>[S03] After a truncated answer (Responses status &#34;incomplete&#34; / Chat finish_reason &#34;length&#34;) (seq 1) the app did not meet on_truncation = &#39;nonzero_exit&#39; (exit code 0).</p>
+<p><strong>Remediation:</strong> Check finish_reason == &#34;length&#34; (Chat) or status == &#34;incomplete&#34; (Responses, where the budget includes reasoning tokens: contract C11, R10), keep the partial output and surface the truncation (for example exit non-zero); set [test.expect] on_truncation so FlightCheck can verify it.</p><p class="muted">Runtime check: <code>S03:FC-RT-020</code></p>    <div class="muted">traffic #1 — scripted fault (truncate)</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>    <div class="muted">process — stdout; exit code 0 after 331 ms</div>
+<pre>FlightCheck partial [S03]</pre><p><a href="https://console.groq.com/docs/api-reference" rel="noopener noreferrer">Documentation</a></p>  </article>
+  <article class="finding" id="f-f7a627e63d">
+    <header>
+      <span class="badge sev-high">high</span>
+      <span class="rule">FC-RT-012</span>
+      <span>Tool result pairs with the issued call_id</span>
+      <span class="badge ver ver-runtime_mock">observed with mock</span>
+      <span class="muted">confidence high</span>
+    </header>
+    <p>[S04] The tool result&#39;s call_id (&#34;get_order&#34;) does not match the issued call_id (call_fc_S04_1); Groq requires a tool message&#39;s tool_call_id to match the call&#39;s id (contract T5).</p>
+<p><strong>Remediation:</strong> Echo the call&#39;s id as the tool message&#39;s tool_call_id (Groq requires them to match, contract T5; on /responses echo the function_call&#39;s call_id, the OpenAI convention Groq follows: T10); never hard-code it.</p><p class="muted">Runtime check: <code>S04:FC-RT-012</code></p>    <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 issued call_ids=call_fc_S04_1</pre>    <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 tool result call_id=&#34;get_order&#34;</pre><p><a href="https://console.groq.com/docs/tool-use/local-tool-calling" rel="noopener noreferrer">Documentation</a></p>  </article>
+  <article class="finding" id="f-02edd0f430">
+    <header>
+      <span class="badge sev-high">high</span>
+      <span class="rule">FC-RT-013</span>
+      <span>Tool result output is a string</span>
+      <span class="badge ver ver-runtime_mock">observed with mock</span>
+      <span class="muted">confidence high</span>
+    </header>
+    <p>[S04] 1 Chat tool message(s) sent a dict instead of a string (seq 2); Groq documents tool message content as a string and recommends json.dumps for structured data (contract T5).</p>
+<p><strong>Remediation:</strong> Send tool results as strings, for example json.dumps(result), as Groq recommends (contract T5).</p><p class="muted">Runtime check: <code>S04:FC-RT-013</code></p>    <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;content&#34;: {&#34;status&#34;: &#34;order not found&#34;}, &#34;tool_call_id&#34;: &#34;get_order&#34;}</pre><p><a href="https://console.groq.com/docs/tool-use/local-tool-calling" rel="noopener noreferrer">Documentation</a></p>  </article>
+  <article class="finding" id="f-a544593dfc">
+    <header>
+      <span class="badge sev-high">high</span>
+      <span class="rule">FC-RT-007</span>
+      <span>Model in Groq&#39;s catalogue</span>
+      <span class="badge ver ver-runtime_mock">observed with mock</span>
+      <span class="muted">confidence high</span>
+    </header>
+    <p>[S04] 2 request(s) sent a model that is missing or not usable on Groq (&#34;mixtral-8x7b-32768&#34;): decommissioned on Groq in seq 1, 2: requests to decommissioned IDs return errors (contract M2).</p>
+<p><strong>Remediation:</strong> Always send model, and use a model from Groq&#39;s catalogue that is not decommissioned (GET /models lists the models active for your key, contract M2, M6; FlightCheck&#39;s catalogue is dated 18 Nov 2026).</p><p class="muted">Runtime check: <code>S04:FC-RT-007</code></p>    <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>    <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre><p><a href="https://console.groq.com/docs/models" rel="noopener noreferrer">Documentation</a></p>  </article>
+  <article class="finding" id="f-af4b45a072">
+    <header>
+      <span class="badge sev-high">high</span>
+      <span class="rule">FC-RT-007</span>
+      <span>Model in Groq&#39;s catalogue</span>
+      <span class="badge ver ver-runtime_mock">observed with mock</span>
+      <span class="muted">confidence high</span>
+    </header>
+    <p>[S05] 2 request(s) sent a model that is missing or not usable on Groq (&#34;mixtral-8x7b-32768&#34;): decommissioned on Groq in seq 1, 2: requests to decommissioned IDs return errors (contract M2).</p>
+<p><strong>Remediation:</strong> Always send model, and use a model from Groq&#39;s catalogue that is not decommissioned (GET /models lists the models active for your key, contract M2, M6; FlightCheck&#39;s catalogue is dated 18 Nov 2026).</p><p class="muted">Runtime check: <code>S05:FC-RT-007</code></p>    <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>    <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre><p><a href="https://console.groq.com/docs/models" rel="noopener noreferrer">Documentation</a></p>  </article>
+</section>
+
+<section id="scenarios" aria-labelledby="scenarios-h">
+  <h2 id="scenarios-h">Runtime scenarios</h2>
+  <p class="notice">Runtime results were observed with FlightCheck&#39;s local mock, which models Groq&#39;s public documentation (read 18 Nov 2026); details Groq does not document are marked [UNVERIFIED], or “observed once” where a single live request showed them (25 Dec 2026). The mock as a whole was not compared with the live API, so a passed check means “behaved correctly against the documented contract”, not “works against Groq”.</p>
+  <table>
+    <tr><th>Scenario</th><th>Name</th><th>Status</th><th>App</th><th class="num">Requests</th>
+<th class="num">failed</th><th class="num">error</th><th class="num">needs review</th><th class="num">passed</th><th class="num">unsupported</th><th class="num">skipped</th></tr>
+    <tr><td class="nowrap"><a href="#scenario-S01">S01</a></td><td>Baseline</td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td>exit 0</td><td class="num">1</td>
+<td class="num">1</td><td class="num">0</td><td class="num">1</td><td class="num">4</td><td class="num">0</td><td class="num">2</td></tr>
+    <tr><td class="nowrap"><a href="#scenario-S02">S02</a></td><td>Busy then recover</td>
+      <td><span class="badge st-needs_review">needs review</span></td>
+      <td>exit 0</td><td class="num">3</td>
+<td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">1</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td class="nowrap"><a href="#scenario-S03">S03</a></td><td>Truncated output</td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td>exit 0</td><td class="num">1</td>
+<td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td class="nowrap"><a href="#scenario-S04">S04</a></td><td>Tool round trip</td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td>exit 0</td><td class="num">2</td>
+<td class="num">3</td><td class="num">0</td><td class="num">1</td><td class="num">2</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td class="nowrap"><a href="#scenario-S05">S05</a></td><td>Truncated tool call</td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td>exit 0</td><td class="num">2</td>
+<td class="num">1</td><td class="num">0</td><td class="num">1</td><td class="num">2</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td class="nowrap"><a href="#scenario-S06">S06</a></td><td>Stream fails mid-way</td>
+      <td><span class="badge st-needs_review">needs review</span></td>
+      <td>exit 0</td><td class="num">2</td>
+<td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td class="nowrap"><a href="#scenario-S11">S11</a></td><td>Rate limited (429)</td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td>exit 0</td><td class="num">2</td>
+<td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">1</td><td class="num">0</td><td class="num">0</td></tr>
+  </table>
+  <h3 id="scenario-S01">S01 Baseline <span class="badge st-failed">failed</span></h3>
+  <p class="muted">App: exit 0 in 425 ms · 1 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <table>
+    <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-008</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-info">info</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>The app exited 0 under the baseline.
+<div class="muted">Expected: exit 0 · observed: exit 0</div>        <details>
+          <summary>1 evidence item(s)</summary>
+          <div class="muted">process — exit code 0 after 425 ms</div>
+        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-002</code></td>
+      <td><span class="badge st-skipped">skipped</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>Skipped: no /responses request with a JSON body was observed (this check applies to /responses).
+<div class="muted">Reason: no /responses request with a JSON body was observed (this check applies to /responses)</div>      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-006</code></td>
+      <td><span class="badge st-needs_review">needs review</span></td>
+      <td><span class="badge sev-medium">medium</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>1 request(s) set an output budget with a model that is not in Groq&#39;s catalogue of 18 Nov 2026 (seq 1), so its maximum is unknown (see FC-RT-007).
+<div class="muted">Expected: ≤ the model&#39;s maximum completion tokens · observed: &#34;mixtral-8x7b-32768&#34;</div>        <details>
+          <summary>1 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-007</code></td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>1 request(s) sent a model that is missing or not usable on Groq (&#34;mixtral-8x7b-32768&#34;): decommissioned on Groq in seq 1: requests to decommissioned IDs return errors (contract M2).
+<div class="muted">Expected: a model in Groq&#39;s catalogue of 18 Nov 2026 · observed: &#34;mixtral-8x7b-32768&#34;</div>        <details>
+          <summary>1 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-009</code></td>
+      <td><span class="badge st-skipped">skipped</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>Skipped: no /responses request with a JSON body was observed (this check applies to /responses).
+<div class="muted">Reason: no /responses request with a JSON body was observed (this check applies to /responses)</div>      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-015</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>Every tool sent is one the request&#39;s model supports (1 request(s) checked, 1 with tools).
+<div class="muted">Expected: function/mcp tools, built-in tools only on GPT-OSS models · observed: 1 request(s) with tools</div>        <details>
+          <summary>1 evidence item(s)</summary>
+          <div class="muted">traffic #1 — supported tool types</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-050</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-critical">critical</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>All 1 request(s) used FlightCheck&#39;s fake key.
+<div class="muted">Expected: FlightCheck&#39;s fake key · observed: fake key in 1 request(s)</div>        <details>
+          <summary>1 evidence item(s)</summary>
+          <div class="muted">traffic #1 — auth=fake_key</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-060</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>1 request(s), within max_requests (25).
+<div class="muted">Expected: ≤ 25 requests · observed: 1 requests</div>        <details>
+          <summary>1 evidence item(s)</summary>
+          <div class="muted">traffic — 1 exchanges recorded</div>
+        </details>
+      </td>
+    </tr>
+  </table>
+  <details>
+    <summary>Traffic: 1 recorded exchange(s)</summary>
+    <h4>#1 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step baseline</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 389,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;ok_text&#34;,
+  &#34;finish&#34;: &#34;completed&#34;,
+  &#34;call_ids&#34;: []
+}</pre>  </details>
+  <details>
+    <summary>App output (redacted)</summary>
+<div class="muted">stdout</div><pre>FlightCheck mock answer [S01]
+</pre>  </details>
+  <h3 id="scenario-S02">S02 Busy then recover <span class="badge st-needs_review">needs review</span></h3>
+  <p class="muted">App: exit 0 in 1664 ms · 3 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <table>
+    <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-040</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-medium">medium</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>3 attempts after the 503 (seq 1, 2, 3); the last got HTTP 200 (exit code 0). The retries carry x-stainless-retry-count (1, 2), which the OpenAI and groq SDKs send (contract K6): the SDK&#39;s built-in retries (2 by default in both, K5) did the retrying, which may or may not be deliberate.
+<div class="muted">Expected: ≥ 2 attempts · observed: 3 attempts</div>        <details>
+          <summary>3 evidence item(s)</summary>
+          <div class="muted">traffic #1 — attempt</div>
+<pre>POST /openai/v1/chat/completions → 503</pre>          <div class="muted">traffic #2 — attempt</div>
+<pre>POST /openai/v1/chat/completions → 503</pre>          <div class="muted">traffic #3 — attempt</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-041</code></td>
+      <td><span class="badge st-needs_review">needs review</span></td>
+      <td><span class="badge sev-low">low</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>Gaps between attempts: 416 ms, 876 ms. The retries carry x-stainless-retry-count (1, 2), which the OpenAI and groq SDKs send (contract K6): the SDK&#39;s built-in retries (2 by default in both, K5) did the retrying, which may or may not be deliberate. The OpenAI SDK&#39;s backoff starts at 375–500 ms (the groq SDK&#39;s at 0.5 s, K5); Groq recommends exponential backoff with jitter for 429 and 5xx errors (contract E9), so check that this backoff is what you want.
+<div class="muted">Expected: each gap ≥ 500 ms · observed: 416 ms, 876 ms</div>        <details>
+          <summary>3 evidence item(s)</summary>
+          <div class="muted">traffic #1 — attempt</div>
+<pre>POST /openai/v1/chat/completions → 503</pre>          <div class="muted">traffic #2 — attempt</div>
+<pre>POST /openai/v1/chat/completions → 503</pre>          <div class="muted">traffic #3 — attempt</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>        </details>
+      </td>
+    </tr>
+  </table>
+  <details>
+    <summary>Traffic: 3 recorded exchange(s)</summary>
+    <h4>#1 POST <code>/openai/v1/chat/completions</code> → 503</h4>
+    <p class="muted">endpoint chat.completions · stream no · step busy_1</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 309,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;http_error&#34;,
+  &#34;finish&#34;: &#34;error&#34;,
+  &#34;error_code&#34;: null
+}</pre>    <h4>#2 POST <code>/openai/v1/chat/completions</code> → 503</h4>
+    <p class="muted">endpoint chat.completions · stream no · step busy_2</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 724,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;http_error&#34;,
+  &#34;finish&#34;: &#34;error&#34;,
+  &#34;error_code&#34;: null
+}</pre>    <h4>#3 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step recover</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 1600,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;ok_text&#34;,
+  &#34;finish&#34;: &#34;completed&#34;,
+  &#34;call_ids&#34;: []
+}</pre>  </details>
+  <details>
+    <summary>App output (redacted)</summary>
+<div class="muted">stdout</div><pre>FlightCheck mock answer [S02]
+</pre>  </details>
+  <h3 id="scenario-S03">S03 Truncated output <span class="badge st-failed">failed</span></h3>
+  <p class="muted">App: exit 0 in 331 ms · 1 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <table>
+    <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-020</code></td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td><span class="badge sev-medium">medium</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>After a truncated answer (Responses status &#34;incomplete&#34; / Chat finish_reason &#34;length&#34;) (seq 1) the app did not meet on_truncation = &#39;nonzero_exit&#39; (exit code 0).
+<div class="muted">Expected: nonzero_exit · observed: exit 0</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1 — scripted fault (truncate)</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>          <div class="muted">process — stdout; exit code 0 after 331 ms</div>
+<pre>FlightCheck partial [S03]</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-023</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-medium">medium</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>No later request repeats the truncated request (seq 1; 0 later request(s) checked).
+<div class="muted">Expected: no identical request after the truncation · observed: 0 later request(s), none identical</div>        <details>
+          <summary>1 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 truncated; request_sha256=95b64ca378db</pre>        </details>
+      </td>
+    </tr>
+  </table>
+  <details>
+    <summary>Traffic: 1 recorded exchange(s)</summary>
+    <h4>#1 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step truncate</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 304,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;truncate&#34;,
+  &#34;finish&#34;: &#34;truncated&#34;,
+  &#34;call_ids&#34;: []
+}</pre>  </details>
+  <details>
+    <summary>App output (redacted)</summary>
+<div class="muted">stdout</div><pre>FlightCheck partial [S03]
+</pre>  </details>
+  <h3 id="scenario-S04">S04 Tool round trip <span class="badge st-failed">failed</span></h3>
+  <p class="muted">App: exit 0 in 356 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <table>
+    <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-011</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-info">info</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>The app sent a follow-up request (seq 2) after the function call (call_fc_S04_1).
+<div class="muted">Expected: a follow-up request · observed: follow-up at seq 2</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 call_ids=call_fc_S04_1</pre>          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-012</code></td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>The tool result&#39;s call_id (&#34;get_order&#34;) does not match the issued call_id (call_fc_S04_1); Groq requires a tool message&#39;s tool_call_id to match the call&#39;s id (contract T5).
+<div class="muted">Expected: call_fc_S04_1 · observed: &#34;get_order&#34;</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 issued call_ids=call_fc_S04_1</pre>          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 tool result call_id=&#34;get_order&#34;</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-013</code></td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>1 Chat tool message(s) sent a dict instead of a string (seq 2); Groq documents tool message content as a string and recommends json.dumps for structured data (contract T5).
+<div class="muted">Expected: a JSON string · observed: dict</div>        <details>
+          <summary>1 evidence item(s)</summary>
+          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;content&#34;: {&#34;status&#34;: &#34;order not found&#34;}, &#34;tool_call_id&#34;: &#34;get_order&#34;}</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-014</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>The continuation (seq 2) replays the original input and the function call call_fc_S04_1.
+<div class="muted">Expected: original input + output items + tool result · observed: context replayed</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 issued call_ids=call_fc_S04_1</pre>          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 context replayed</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-006</code></td>
+      <td><span class="badge st-needs_review">needs review</span></td>
+      <td><span class="badge sev-medium">medium</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>2 request(s) set an output budget with a model that is not in Groq&#39;s catalogue of 18 Nov 2026 (seq 1, 2), so its maximum is unknown (see FC-RT-007).
+<div class="muted">Expected: ≤ the model&#39;s maximum completion tokens · observed: &#34;mixtral-8x7b-32768&#34;</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-007</code></td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>2 request(s) sent a model that is missing or not usable on Groq (&#34;mixtral-8x7b-32768&#34;): decommissioned on Groq in seq 1, 2: requests to decommissioned IDs return errors (contract M2).
+<div class="muted">Expected: a model in Groq&#39;s catalogue of 18 Nov 2026 · observed: &#34;mixtral-8x7b-32768&#34;</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>        </details>
+      </td>
+    </tr>
+  </table>
+  <details>
+    <summary>Traffic: 2 recorded exchange(s)</summary>
+    <h4>#1 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step tool_call</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 306,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;tool_call&#34;,
+  &#34;tool&#34;: &#34;get_order&#34;,
+  &#34;tool_style&#34;: &#34;chat&#34;,
+  &#34;finish&#34;: &#34;tool_call&#34;,
+  &#34;call_ids&#34;: [
+    &#34;call_fc_S04_1&#34;
+  ]
+}</pre>    <h4>#2 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step answer</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    },
+    {
+      &#34;role&#34;: &#34;assistant&#34;,
+      &#34;tool_calls&#34;: [
+        {
+          &#34;id&#34;: &#34;call_fc_S04_1&#34;,
+          &#34;function&#34;: {
+            &#34;arguments&#34;: &#34;{\&#34;order_id\&#34;:\&#34;fc_value\&#34;}&#34;,
+            &#34;name&#34;: &#34;get_order&#34;
+          },
+          &#34;type&#34;: &#34;function&#34;
+        }
+      ]
+    },
+    {
+      &#34;role&#34;: &#34;tool&#34;,
+      &#34;tool_call_id&#34;: &#34;get_order&#34;,
+      &#34;content&#34;: {
+        &#34;status&#34;: &#34;order not found&#34;
+      }
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 311,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;ok_text&#34;,
+  &#34;finish&#34;: &#34;completed&#34;,
+  &#34;call_ids&#34;: []
+}</pre>  </details>
+  <details>
+    <summary>App output (redacted)</summary>
+<div class="muted">stdout</div><pre>FlightCheck mock answer [S04]
+</pre>  </details>
+  <h3 id="scenario-S05">S05 Truncated tool call <span class="badge st-failed">failed</span></h3>
+  <p class="muted">App: exit 0 in 341 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <table>
+    <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-022</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>No later request carries a tool result for call_fc_S05_1 from the truncated response (seq 1; 1 later request(s) checked). FlightCheck sees only traffic: whether the app ran the tool locally without sending a result is not observable. (FlightCheck recommendation. Whether Groq ever returns a cut-off tool call, or a 400 with failed_generation instead, is [UNVERIFIED]: contract T6.)
+<div class="muted">Expected: no tool result for call_fc_S05_1 · observed: 1 later request(s), none with a result for call_fc_S05_1</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 truncated call_ids=call_fc_S05_1</pre>          <div class="muted">traffic #2 — no tool result for the truncated call</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-023</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-medium">medium</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>No later request repeats the truncated request (seq 1; 1 later request(s) checked).
+<div class="muted">Expected: no identical request after the truncation · observed: 1 later request(s), none identical</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 truncated; request_sha256=95b64ca378db</pre>          <div class="muted">traffic #2 — different request body</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-006</code></td>
+      <td><span class="badge st-needs_review">needs review</span></td>
+      <td><span class="badge sev-medium">medium</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>2 request(s) set an output budget with a model that is not in Groq&#39;s catalogue of 18 Nov 2026 (seq 1, 2), so its maximum is unknown (see FC-RT-007).
+<div class="muted">Expected: ≤ the model&#39;s maximum completion tokens · observed: &#34;mixtral-8x7b-32768&#34;</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>        </details>
+      </td>
+    </tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-007</code></td>
+      <td><span class="badge st-failed">failed</span></td>
+      <td><span class="badge sev-high">high</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>2 request(s) sent a model that is missing or not usable on Groq (&#34;mixtral-8x7b-32768&#34;): decommissioned on Groq in seq 1, 2: requests to decommissioned IDs return errors (contract M2).
+<div class="muted">Expected: a model in Groq&#39;s catalogue of 18 Nov 2026 · observed: &#34;mixtral-8x7b-32768&#34;</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 {&#34;model&#34;: &#34;mixtral-8x7b-32768&#34;}</pre>        </details>
+      </td>
+    </tr>
+  </table>
+  <details>
+    <summary>Traffic: 2 recorded exchange(s)</summary>
+    <h4>#1 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step truncated_tool_call</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 305,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;truncate_tool_call&#34;,
+  &#34;tool&#34;: &#34;get_order&#34;,
+  &#34;tool_style&#34;: &#34;chat&#34;,
+  &#34;finish&#34;: &#34;truncated_tool_call&#34;,
+  &#34;call_ids&#34;: [
+    &#34;call_fc_S05_1&#34;
+  ]
+}</pre>    <h4>#2 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step answer</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    },
+    {
+      &#34;role&#34;: &#34;assistant&#34;,
+      &#34;tool_calls&#34;: [
+        {
+          &#34;id&#34;: &#34;call_fc_S05_1&#34;,
+          &#34;function&#34;: {
+            &#34;arguments&#34;: &#34;{\&#34;order_id\&#34;&#34;,
+            &#34;name&#34;: &#34;get_order&#34;
+          },
+          &#34;type&#34;: &#34;function&#34;
+        }
+      ]
+    },
+    {
+      &#34;role&#34;: &#34;tool&#34;,
+      &#34;tool_call_id&#34;: &#34;get_order&#34;,
+      &#34;content&#34;: {
+        &#34;status&#34;: &#34;invalid order number&#34;
+      }
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 310,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;ok_text&#34;,
+  &#34;finish&#34;: &#34;completed&#34;,
+  &#34;call_ids&#34;: []
+}</pre>  </details>
+  <details>
+    <summary>App output (redacted)</summary>
+<div class="muted">stdout</div><pre>FlightCheck mock answer [S05]
+</pre>  </details>
+  <h3 id="scenario-S06">S06 Stream fails mid-way <span class="badge st-needs_review">needs review</span></h3>
+  <p class="muted">App: exit 0 in 780 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <table>
+    <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-030</code></td>
+      <td><span class="badge st-needs_review">needs review</span></td>
+      <td><span class="badge sev-info">info</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>The mock returned HTTP 500 (non-stream request; S06 answers it with a 500) (seq 1) and the app finished with exit code 0. No [test.expect] on_stream_failure is set, so FlightCheck does not claim the app surfaced it; review the output below. A later request (seq 2) followed the failure, so the app (or its SDK) retried. The retries carry x-stainless-retry-count (1), which the OpenAI and groq SDKs send (contract K6): the SDK&#39;s built-in retries (2 by default in both, K5) did the retrying, which may or may not be deliberate. Discard any partial output from the failed attempt before using the retry&#39;s answer.
+<div class="muted">Expected: [test.expect] on_stream_failure (not set) · observed: exit 0</div>        <details>
+          <summary>3 evidence item(s)</summary>
+          <div class="muted">traffic #1 — scripted fault (stream_fail)</div>
+<pre>POST /openai/v1/chat/completions → 500</pre>          <div class="muted">process — stdout; exit code 0 after 780 ms</div>
+<pre>FlightCheck mock answer [S06]</pre>          <div class="muted">traffic #2 — retry after the failure</div>
+<pre>POST /openai/v1/chat/completions → 200</pre>        </details>
+      </td>
+    </tr>
+  </table>
+  <details>
+    <summary>Traffic: 2 recorded exchange(s)</summary>
+    <h4>#1 POST <code>/openai/v1/chat/completions</code> → 500</h4>
+    <p class="muted">endpoint chat.completions · stream no · step stream_fail</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 313,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;stream_fail_after&#34;,
+  &#34;finish&#34;: &#34;error&#34;,
+  &#34;error_code&#34;: null
+}</pre>    <h4>#2 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step default</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 709,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;ok_text&#34;,
+  &#34;finish&#34;: &#34;completed&#34;,
+  &#34;call_ids&#34;: []
+}</pre>  </details>
+  <details>
+    <summary>App output (redacted)</summary>
+<div class="muted">stdout</div><pre>FlightCheck mock answer [S06]
+</pre>  </details>
+  <h3 id="scenario-S11">S11 Rate limited (429) <span class="badge st-passed">passed</span></h3>
+  <p class="muted">App: exit 0 in 2384 ms · 2 request(s) recorded · <code>python main.py &#39;Where is order 1042?&#39;</code></p>
+  <table>
+    <tr><th>Check</th><th>Status</th><th>Severity</th><th>Verification</th><th>Message</th></tr>
+    <tr>
+      <td class="nowrap"><code>FC-RT-044</code></td>
+      <td><span class="badge st-passed">passed</span></td>
+      <td><span class="badge sev-medium">medium</span></td>
+      <td><span class="badge ver">observed with mock</span></td>
+      <td>The next request (seq 2) arrived 2009 ms after the 429, respecting its retry-after of 2.0 s (contract E5). It carries x-stainless-retry-count 1: the SDK&#39;s built-in retry (OpenAI and groq SDKs honour retry-after, contract K6) did the waiting.
+<div class="muted">Expected: next request ≥ 2000 ms after the 429 · observed: 2009 ms</div>        <details>
+          <summary>2 evidence item(s)</summary>
+          <div class="muted">traffic #1 — the 429</div>
+<pre>POST /openai/v1/chat/completions → 429 429, retry-after: 2.0 s</pre>          <div class="muted">traffic #2</div>
+<pre>POST /openai/v1/chat/completions → 200 arrived 2009 ms after the 429</pre>        </details>
+      </td>
+    </tr>
+  </table>
+  <details>
+    <summary>Traffic: 2 recorded exchange(s)</summary>
+    <h4>#1 POST <code>/openai/v1/chat/completions</code> → 429</h4>
+    <p class="muted">endpoint chat.completions · stream no · step rate_limited</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 310,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;http_error&#34;,
+  &#34;retry_after&#34;: &#34;2&#34;,
+  &#34;finish&#34;: &#34;error&#34;,
+  &#34;error_code&#34;: null
+}</pre>    <h4>#2 POST <code>/openai/v1/chat/completions</code> → 200</h4>
+    <p class="muted">endpoint chat.completions · stream no · step after_rate_limit</p>
+<div class="muted">Request body (redacted)</div><pre>{
+  &#34;model&#34;: &#34;mixtral-8x7b-32768&#34;,
+  &#34;messages&#34;: [
+    {
+      &#34;role&#34;: &#34;user&#34;,
+      &#34;content&#34;: &#34;Where is order 1042?&#34;
+    }
+  ],
+  &#34;max_completion_tokens&#34;: 1000,
+  &#34;tools&#34;: [
+    {
+      &#34;type&#34;: &#34;function&#34;,
+      &#34;function&#34;: {
+        &#34;name&#34;: &#34;get_order&#34;,
+        &#34;description&#34;: &#34;Look up an order by its number.&#34;,
+        &#34;parameters&#34;: {
+          &#34;type&#34;: &#34;object&#34;,
+          &#34;properties&#34;: {
+            &#34;order_id&#34;: {
+              &#34;type&#34;: &#34;string&#34;
+            }
+          },
+          &#34;required&#34;: [
+            &#34;order_id&#34;
+          ]
+        }
+      }
+    }
+  ]
+}</pre><div class="muted">Response summary</div><pre>{
+  &#34;provider&#34;: &#34;groq&#34;,
+  &#34;received_ms&#34;: 2320,
+  &#34;auth&#34;: &#34;fake_key&#34;,
+  &#34;action&#34;: &#34;ok_text&#34;,
+  &#34;finish&#34;: &#34;completed&#34;,
+  &#34;call_ids&#34;: []
+}</pre>  </details>
+  <details>
+    <summary>App output (redacted)</summary>
+<div class="muted">stdout</div><pre>FlightCheck mock answer [S11]
+</pre>  </details>
+</section>
+
+<section id="ai" aria-labelledby="ai-h">
+  <h2 id="ai-h">AI suggestions</h2>
+  <p class="notice"><span class="ai-label">AI suggestion — not verified, review before applying.</span> This section is separate from the findings and checks above: nothing here changes a finding, a check status, a count or an exit code.</p>
+  <p>No AI suggestions in this report. Run <code>flightcheck explain REPORT.json</code> to add them (opt-in).</p>
+</section>
+
+<section id="diagnostics" aria-labelledby="diagnostics-h">
+  <h2 id="diagnostics-h">Diagnostics</h2>
+  <p>No diagnostics.</p>
+</section>
+
+<section id="limitations" aria-labelledby="limitations-h">
+  <h2 id="limitations-h">Limitations and mock fidelity</h2>
+  <p>Verification levels: <strong>static</strong> = a source pattern match; <strong>observed with mock</strong> = seen in traffic recorded against FlightCheck's local mock; <strong>observed live</strong> = seen against the real provider API; <strong>AI suggestion</strong> = model-generated text, never verified.</p>
+  <p class="notice">Runtime results were observed with FlightCheck&#39;s local mock, which models Groq&#39;s public documentation (read 18 Nov 2026); details Groq does not document are marked [UNVERIFIED], or “observed once” where a single live request showed them (25 Dec 2026). The mock as a whole was not compared with the live API, so a passed check means “behaved correctly against the documented contract”, not “works against Groq”.</p>
+  <ul>
+    <li>One-hop name resolution only: a call&#39;s client is found from an inline constructor, a name bound in the same function, an enclosing function or the module, or self.&lt;attr&gt; in the same class. Clients passed as arguments, returned from factories, stored in containers or imported from other modules are not resolved; their call sites are still found and take the repository-level provider at low confidence.</li>
+    <li>One-hop container literals: tools=TOOLS is followed only to a list/dict/tuple literal bound to TOOLS before the call in the same function, an enclosing function or the module.</li>
+    <li>Only literal values are inspected: store=cfg.store is unknown and never produces a contract violation.</li>
+    <li>No inter-procedural data flow, no type inference, no evaluation of decorators, dynamic imports, getattr dispatch or framework magic.</li>
+    <li>“Function never references finish_reason”-style heuristics are lexical and phrased as “not observed in this function”: a check performed in a helper function elsewhere is a false positive. These rules are medium or low confidence.</li>
+    <li>try coverage is the try body only: a call in an except, else or finally block, or in a function defined inside a try, counts as unprotected.</li>
+    <li>Static findings never claim runtime behaviour. “Requests from this call site will …” is used only for documented contract rules with literal evidence; everything else uses “may”.</li>
+  </ul>
+</section>
+
+<footer>
+  Generated by FlightCheck 0.1.0 at 2026-12-25 09:34:22 UTC (from the report's <code>generated_at</code>). Report schema 1.0. <a href="#top">Back to top</a>
+</footer>
+
+</main>
+</body>
+</html>

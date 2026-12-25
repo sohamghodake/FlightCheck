@@ -121,7 +121,7 @@ per layer follow §5 (pydantic everywhere; ADR-034 item 4).
 | `probe`           | provider           | Live probes                                       | core, providers               |
 | `reporting`       | reporting          | JSON/HTML/terminal                                | core, jinja2, rich            |
 
-## 6. Target repository layout (condensed)
+## 6. Repository layout (condensed)
 
 ```text
 README.md  CLAUDE.md  pyproject.toml  .gitignore
@@ -129,8 +129,9 @@ README.md  CLAUDE.md  pyproject.toml  .gitignore
 .github/workflows/flightcheck-example.yml  manual-only example for users (docs/CI.md)
 docs/                                  ARCHITECTURE, DECISIONS, IMPLEMENTATION_STATUS, QUALITY_GATES,
                                        GROQ_CONTRACT, GROQ_LIVE_RESULTS, RULES, CI, EVALUATION, report.schema.json,
-                                       handoffs/PHASE_XX.md
-scripts/                               eval_fixtures.py, groq_probe.py
+                                       DEMO, assets/, handoffs/PHASE_XX.md
+scripts/                               eval_fixtures.py, groq_probe.py, make_demo.py
+examples/{broken_app,fixed_app}/       the demo: one small Groq app, with and without four mistakes
 src/flightcheck/
   __init__.py  __main__.py  orchestrator.py
   cli/         app.py, render.py
@@ -146,11 +147,11 @@ tests/         unit, scanner, providers, mock, runtime, diagnostics, cli, securi
                architecture, fixtures/ (rule fixtures, fixture apps, expected results, golden)
 ```
 
-## 7. CLI surface (planned)
+## 7. CLI surface
 
-P0 commands: `scan PATH`, `test PATH --allow-exec`, `explain REPORT.json`, `report REPORT.json`.
-P1: `ci`, `probe`, `init`, `providers`, `mock-server`. Global options: `--version`,
-`-v/--verbose`, `-q/--quiet`, `--no-color`.
+Commands: `scan PATH`, `test PATH --allow-exec`, `explain REPORT.json`, `report REPORT.json`.
+Not built (P1): `ci`, `probe`, `init`, `providers`, `mock-server`. `flightcheck --version` shows the
+version; every command has `--help`.
 
 Exit codes: `0` completed with nothing at or above `--fail-on`; `1` completed with at least one
 finding or failed check at or above `--fail-on`; `2` usage, configuration or consent error; `3`
