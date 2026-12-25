@@ -1,4 +1,4 @@
-"""FC-GQ-007 good: logprobs=False and logit_bias=None are not flagged ([UNVERIFIED] effect)."""
+"""FC-GQ-007 good: logprobs=False and logit_bias=None are not flagged."""
 
 import groq
 from groq import Groq

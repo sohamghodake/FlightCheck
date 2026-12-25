@@ -38,8 +38,8 @@ Python 3.11, 3.12 and 3.13 (ubuntu-latest) for every push and pull request, then
 ## Standing test rules
 
 - No real network in tests: `tests/conftest.py` sets `FLIGHTCHECK_NO_NETWORK=1` for every test.
-- Tests that call the real BharatCode API are marked `@pytest.mark.live` and skip without
-  `BHARATCODE_API_KEY`. They never run in CI.
+- Tests that call the real Groq API (`tests/live`) are marked `@pytest.mark.live` and skip
+  without `FLIGHTCHECK_LIVE=1` and `GROQ_API_KEY`. They never run in CI.
 - Slow tests (subprocesses, server threads) are marked `@pytest.mark.slow`.
 - Markers are strict (`--strict-markers`): an unregistered marker fails the run.
 - Tests are the contract between sessions: a later phase may refactor only if every existing test

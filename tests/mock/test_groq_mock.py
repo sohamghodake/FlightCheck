@@ -284,7 +284,20 @@ def test_documented_chat_400s(make: Make, extra: dict, field: str) -> None:
     assert "[UNVERIFIED]" not in response.json()["error"]["message"]
     exchange = recorder.list()[0]
     assert exchange.step_id == "contract" and exchange.response_summary["violations"] == [field]
-    assert "status_unverified" not in exchange.response_summary
+    assert "status_observed_once" not in exchange.response_summary
+
+
+@pytest.mark.parametrize(
+    ("extra", "field"), [({"metadata": {"k": "v"}}, "metadata"), ({"store": True}, "store")]
+)
+def test_chat_metadata_and_store_get_the_observed_400(make: Make, extra: dict, field: str) -> None:
+    """C5: documented as not supported; 400 observed once (ADR-039)."""
+    client, recorder = make(s(MockAction.OK_TEXT))
+    response = client.post(f"{GROQ}/chat/completions", json=chat(**extra), headers=AUTH)
+    assert response.status_code == 400
+    assert "observed once" in response.json()["error"]["message"]
+    summary = recorder.list()[0].response_summary
+    assert summary["violations"] == [field] and summary["status_observed_once"] is True
 
 
 @pytest.mark.parametrize(
@@ -296,8 +309,9 @@ def test_documented_chat_400s(make: Make, extra: dict, field: str) -> None:
         {"reasoning_effort": "low"},
         {"reasoning_format": "parsed", "tools": [CHAT_TOOL]},
         {"reasoning_format": "raw"},
-        # C2 vs C3 conflict: messages[].name is not enforced until G5 verifies it.
+        # C2, C3: Groq accepted messages[].name live, although one docs page says 400.
         {"messages": [{"role": "user", "content": "hi", "name": "alice"}]},
+        {"presence_penalty": 0.5, "frequency_penalty": 0.5},  # C5: accepted live
         # M4 judged only for catalogue models with documented values.
         {"model": "some/new-model", "reasoning_effort": "none"},
     ],
@@ -314,22 +328,20 @@ def test_chat_lookalikes_are_accepted(make: Make, extra: dict) -> None:
         ({"store": True}, "store"),  # R5
         ({"previous_response_id": "resp_1"}, "previous_response_id"),  # R4
         ({"include": ["reasoning.encrypted_content"]}, "include"),  # R4
-        ({"safety_identifier": "user-1"}, "safety_identifier"),  # R4
-        ({"prompt_cache_key": "k"}, "prompt_cache_key"),  # R4
         ({"prompt": {"id": "pmpt_1"}}, "prompt"),  # R4
     ],
 )
-def test_responses_unsupported_params_get_an_unverified_400(
+def test_responses_unsupported_params_get_the_observed_400(
     make: Make, extra: dict, field: str
 ) -> None:
-    """§2: Groq lists these as not supported but not their effect; the mock answers 400 and
-    labels it [UNVERIFIED]."""
+    """§2: Groq lists these as not supported but not their effect; it answered 400 in the live
+    check, so the mock does too and says it was observed once."""
     client, recorder = make(s(MockAction.OK_TEXT))
     response = client.post(f"{GROQ}/responses", json=responses(**extra), headers=AUTH)
     assert response.status_code == 400
-    assert "[UNVERIFIED]" in response.json()["error"]["message"]
+    assert "observed once" in response.json()["error"]["message"]
     summary = recorder.list()[0].response_summary
-    assert summary["violations"] == [field] and summary["status_unverified"] is True
+    assert summary["violations"] == [field] and summary["status_observed_once"] is True
 
 
 def test_responses_reasoning_effort_outside_the_model_set_is_a_documented_400(
@@ -348,10 +360,12 @@ def test_responses_reasoning_effort_outside_the_model_set_is_a_documented_400(
         {"store": False},
         {"store": None},
         {"previous_response_id": None},
-        # Built-in tools are not rejected by the mock (R9: error on other models is
-        # [UNVERIFIED]); FC-RT-015 judges them from the traffic.
+        {"safety_identifier": "user-1"},  # R4: accepted live
+        {"prompt_cache_key": "k"},  # R4: accepted live
+        {"truncation": "auto"},  # R7: accepted live
+        # Built-in tools are not rejected by the mock (R9); FC-RT-015 judges them from traffic.
         {"tools": [{"type": "browser_search"}], "model": "qwen/qwen3.8-27b"},
-        {"background": True},  # R8: undocumented on Groq, so not enforced
+        {"background": True},  # R8: ignored live
     ],
 )
 def test_responses_lookalikes_are_accepted(make: Make, extra: dict) -> None:

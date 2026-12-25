@@ -4,15 +4,16 @@ Every rule cites a row of docs/GROQ_CONTRACT.md (read 18 Nov 2026) in its commen
 Only literal values are inspected (``tools`` also one hop, as FC-BC-003); ``Unknown`` values
 never produce a contract violation, except that a parameter Groq documents as unsupported is
 flagged at lower confidence when its value is not a literal (the FC-BC-002 precedent). An HTTP
-status is claimed only where the contract states it (rows C2, C4, M4, S8, T3). Model facts come
-from ``core.config.GROQ_MODELS``, a snapshot dated ``GROQ_CATALOGUE_DATE``.
+status is claimed only where the contract states it (rows C2, C4, M4, S8, T3) or the live check
+of ``GROQ_LIVE_DATE`` showed it, and then the message says "observed once" (ADR-039). Model
+facts come from ``core.config.GROQ_MODELS``, a snapshot dated ``GROQ_CATALOGUE_DATE``.
 
 Gating (ADR-037): these rules run on call sites (FC-GQ-015: client constructors) classified
 ``groq`` at any confidence, or everywhere with ``--provider groq``. A Groq model ID alone never
 makes a call site Groq (GPT-OSS IDs are served elsewhere too); detection decides.
 
-Not implemented: FC-GQ-016 (``name`` on a message; held until G5 because contract rows C2 and
-C3 contradict each other) and FC-GQ-020 (``parallel_tool_calls`` on GPT-OSS, P1).
+Not implemented: FC-GQ-016 (``name`` on a message; retired in ADR-039 because Groq accepted it
+live, contract C2 and C3) and FC-GQ-020 (``parallel_tool_calls`` on GPT-OSS, P1).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from flightcheck.core.config import (
     GROQ_CATALOGUE_DATE,
     GROQ_DECOMMISSIONED_MODELS,
     GROQ_HOST,
+    GROQ_LIVE_DATE,
     GROQ_MODELS,
     GroqModelFacts,
 )
@@ -41,6 +43,7 @@ from flightcheck.scanner.parser import (
 
 GROQ = frozenset({"groq"})
 DATE = GROQ_CATALOGUE_DATE
+LIVE = GROQ_LIVE_DATE
 _DOCS = "https://console.groq.com/docs"
 DOC_API = f"{_DOCS}/api-reference"
 DOC_OPENAI = f"{_DOCS}/openai"
@@ -62,7 +65,8 @@ DOCUMENTED_TOOL_TYPES = frozenset({"function", "mcp"}) | BUILTIN_TOOL_TYPES
 MAX_STOP_SEQUENCES = 4  # contract C7
 MAX_TOOLS = 128  # contract T1
 REJECTED_CHAT_PARAMS = ("logprobs", "logit_bias", "top_logprobs")  # contract C2 (400)
-UNSUPPORTED_RESPONSES_PARAMS = ("include", "safety_identifier", "prompt_cache_key", "prompt")
+REJECTED_RESPONSES_PARAMS = ("include", "prompt")  # contract R4: 400 in the live check
+ACCEPTED_RESPONSES_PARAMS = ("safety_identifier", "prompt_cache_key")  # R4: accepted live
 NO_EFFECT_PENALTIES = ("frequency_penalty", "presence_penalty")  # contract C5
 # Models shut down for free/developer tiers on 16 Aug 2026, kept for Enterprise (contract M2,
 # §1.8): the production models marked Enterprise-only in the catalogue.
@@ -194,8 +198,8 @@ def store_true(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
                 GQ001,
                 call,
                 "store=True on /responses: Groq documents `store` as not supported yet and "
-                "accepting only false or null (contract R4, R5); what happens when true is sent "
-                "is [UNVERIFIED].",
+                "accepting only false or null (contract R4, R5). Groq answered HTTP 400 when true "
+                f"was sent on {LIVE} (observed once).",
             )
 
 
@@ -223,8 +227,7 @@ def previous_response_id(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding
             call,
             "previous_response_id passed: Groq's Responses API is not stateful; it documents "
             "previous_response_id as not supported and always null in responses (contract R4, "
-            "R6), so the request may be rejected or the earlier turns silently ignored "
-            "([UNVERIFIED] which).",
+            f"R6). Groq answered HTTP 400 when it was sent on {LIVE} (observed once).",
             confidence=Confidence.HIGH if literal else Confidence.MEDIUM,
         )
 
@@ -281,7 +284,8 @@ def hosted_tools(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
             call,
             f"Built-in tool {names} with model {_shown(model)}: Groq documents built-in tools "
             "only on openai/gpt-oss-20b and openai/gpt-oss-120b (contract R9, T8; models as "
-            f"listed on {DATE}); not supported on this model.",
+            f"listed on {DATE}); not supported on this model. Groq answered browser_search on "
+            f"qwen/qwen3.8-27b with HTTP 400 on {LIVE} (observed once).",
             confidence=confidence,
         )
 
@@ -305,16 +309,25 @@ def unsupported_responses_params(index: RepoIndex, ctx: RuleContext) -> Iterator
     for call in ctx.call_sites_for(GQ004):
         if not _is_responses(call):
             continue
-        names = [name for name in UNSUPPORTED_RESPONSES_PARAMS if _supplied(call, name)]
+        rejected = [name for name in REJECTED_RESPONSES_PARAMS if _supplied(call, name)]
+        accepted = [name for name in ACCEPTED_RESPONSES_PARAMS if _supplied(call, name)]
+        names = rejected + accepted
         if not names:
             continue
         listed = ", ".join(f"`{name}`" for name in names)
+        seen = []
+        if rejected:
+            seen.append(f"answered HTTP 400 to {', '.join(rejected)}")
+        if accepted:
+            seen.append(f"accepted {', '.join(accepted)}, with no documented effect")
         literal = all(not isinstance(call.params[name], Unknown) for name in names)
         yield ctx.finding(
             GQ004,
             call,
-            f"{listed} on /responses: Groq lists these as not supported yet (contract R4); "
-            "whether they are rejected or ignored is [UNVERIFIED].",
+            f"{listed} on /responses: Groq lists this as not supported yet (contract R4). On "
+            f"{LIVE} Groq {' and '.join(seen)} (observed once).",
+            # Nothing fails when only accepted parameters are sent.
+            severity=Severity.MEDIUM if rejected else Severity.LOW,
             confidence=Confidence.HIGH if literal else Confidence.MEDIUM,
         )
 
@@ -352,8 +365,9 @@ def output_budget(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
                     GQ005,
                     call,
                     f"{name}={value} exceeds the {limit:,} max completion tokens Groq lists "
-                    f"for {_shown(model)} (catalogue of {DATE}, contract §1.8); what happens "
-                    "above the limit is [UNVERIFIED].",
+                    f"for {_shown(model)} (catalogue of {DATE}, contract §1.8). Groq answered a "
+                    f"Chat request above openai/gpt-oss-20b's limit with HTTP 400 on {LIVE} "
+                    "(observed once).",
                 )
 
 
@@ -486,10 +500,11 @@ def n_not_one(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
 
 GQ009 = _meta(
     "FC-GQ-009",
-    "Parameter with no effect on Groq",
+    "Chat parameter Groq does not support",
     Severity.LOW,
     Confidence.MEDIUM,
-    "Remove frequency_penalty, presence_penalty and metadata from Chat requests to Groq.",
+    "Remove frequency_penalty, presence_penalty, metadata and store=True from Chat requests to "
+    "Groq.",
     DOC_API,
     priority="P1",
 )
@@ -500,7 +515,7 @@ def no_effect_params(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
     for call in ctx.call_sites_for(GQ009):
         if not _is_chat(call):
             continue
-        names = [
+        penalties = [
             name
             for name in NO_EFFECT_PENALTIES
             if isinstance(call.params.get(name), int | float)
@@ -508,17 +523,31 @@ def no_effect_params(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
             and call.params[name] != 0
         ]
         metadata = call.params.get("metadata")
-        if metadata is not None and not isinstance(metadata, Unknown):
-            names.append("metadata")
-        if names:
-            listed = ", ".join(f"`{name}`" for name in names)
+        rejected = ["metadata"] if metadata and not isinstance(metadata, Unknown) else []
+        if call.params.get("store") is True:
+            rejected.append("store")
+        parts = []
+        if penalties:
+            listed = ", ".join(f"`{name}`" for name in penalties)
+            parts.append(
+                f"{listed}: Groq's API reference says no model supports the penalties yet "
+                f"(contract C5). Groq accepted them on {LIVE} (observed once), so a penalty "
+                "should be assumed to have no effect."
+            )
+        if rejected:
+            listed = ", ".join(f"`{name}`" for name in rejected)
+            parts.append(
+                f"{listed}: Groq's API reference says this is not currently supported on Chat "
+                f"(contract C5). Groq answered HTTP 400 when it was sent on {LIVE} (observed "
+                "once)."
+            )
+        if parts:
+            # A request Groq was seen to reject breaks the app; an ignored penalty does not.
             yield ctx.finding(
                 GQ009,
                 call,
-                f"{listed}: Groq's API reference describes the penalties as not yet supported "
-                "by any model and metadata as not currently supported (contract C5), so this "
-                "has no effect on Groq at best; whether it is ignored or rejected is "
-                "[UNVERIFIED].",
+                " ".join(parts),
+                severity=Severity.MEDIUM if rejected else Severity.LOW,
             )
 
 
@@ -598,20 +627,27 @@ def structured_output_support(index: RepoIndex, ctx: RuleContext) -> Iterator[Fi
                     call,
                     f"strict: true with model {_shown(model)}: Groq lists this model for "
                     f"best-effort JSON schema only, not strict mode (contract S3, catalogue of "
-                    f"{DATE}).",
+                    f"{DATE}). openai/gpt-oss-safeguard-20b accepted strict: true on {LIVE} "
+                    "(observed once), which does not show that the schema is enforced.",
                 )
         modes = []
+        seen = []
         if _streams(call):
             modes.append("streaming")
+            seen.append("accepted the combination with streaming")
         if _has_tools(call):
             modes.append("tools")
+            seen.append("answered the combination with tools with HTTP 400")
         if modes:
             yield ctx.finding(
                 GQ011,
                 call,
                 f"Structured Outputs (json_schema) together with {' and '.join(modes)}: Groq "
                 "documents Structured Outputs as not supported with streaming or tool use "
-                f"(contract S5, T9; docs read {DATE}); the effect is [UNVERIFIED].",
+                f"(contract S5, T9; docs read {DATE}). On {LIVE} openai/gpt-oss-20b "
+                f"{' and '.join(seen)} (observed once).",
+                # Streaming alone worked live; tools were answered with HTTP 400 (ADR-039).
+                severity=Severity.MEDIUM if "tools" in modes else Severity.LOW,
             )
 
 
@@ -788,8 +824,8 @@ def reasoning_params(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
                 GQ014,
                 call,
                 "reasoning_format together with include_reasoning: Groq documents them as "
-                f"mutually exclusive (contract M5, docs read {DATE}); the status code is "
-                "[UNVERIFIED].",
+                f"mutually exclusive (contract M5, docs read {DATE}) and answered HTTP 400 to both "
+                f"on {LIVE} (observed once).",
                 severity=Severity.MEDIUM,
             )
         # S8 names JSON mode (json_object); json_schema is not claimed (no documented 400).

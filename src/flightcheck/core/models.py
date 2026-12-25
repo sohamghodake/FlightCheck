@@ -348,7 +348,7 @@ class AISuggestion(_Model):
     finding_ids: list[str]  # Finding.id or CheckResult.id of every instance in the group
     remediation: str  # deterministic text (rule catalogue); "" when none is known
     explanation: AIExplanation | None
-    backend: Literal["none", "fake", "bharatcode"]
+    backend: Literal["none", "fake", "bharatcode", "groq"]  # groq: G5, additive (ADR-039)
     model: str | None
     request_id: str | None
     structured_output: Literal["json_schema", "prompt_only", "n/a"]

@@ -1349,3 +1349,65 @@ Format:
   verify live; `diagnostics` still hands `explain` the BharatCode remediation catalogue
   (`orchestrator.check_catalogue`), which G5 makes provider-aware with `explain --llm groq`. G6
   removes the BharatCode family and FC-RT-001/003/004/005.
+
+## ADR-039 — Groq adapter, `explain --llm groq` and live verification (phase G5)
+
+- Date: 2026-12-25 · Phase: G5 · Status: accepted
+- Context: ADR-035 replaces BharatCode with Groq. After G4 only `explain` still spoke BharatCode
+  alone, and several rows of docs/GROQ_CONTRACT.md were [UNVERIFIED] or contradictory.
+- Decision:
+  1. **Adapter.** `providers/groq.py` is raw HTTP (ADR-003, ADR-004; no `groq` dependency).
+     `GroqAdapter` subclasses `BharatCodeAdapter` to reuse its HTTP, normalisation and SSE code;
+     G6 folds that code into it. Requests that `core.contract` lists as violations are refused
+     locally. Budgets above a catalogue model's maximum are clamped with a warning. `store` is
+     omitted on /responses.
+  2. **Retries.** 429, 500, 502, 503 and connection failures, up to 2 retries, back-off with
+     jitter from 1 s. A `retry-after` above 30 s stops the retries instead of being cut short.
+     Never another 4xx (498 included), a timeout, a 504 or a started stream (ADR-016).
+  3. **Request ID.** `x_groq.id` first, then the `x-request-id` header.
+  4. **`explain.llm = None` keeps its meaning**: BharatCode when its key is set, otherwise none.
+     Groq is used only when chosen (`--llm groq`, `explain.llm`, `FLIGHTCHECK_LLM`), because
+     `GROQ_API_KEY` is often exported for the checked app itself. G6 revisits this.
+  5. **Consent** names the provider and host for both providers; the flow in
+     `diagnostics/service.py` stays the only way out. The adapter is asked for a strict schema,
+     `reasoning_effort: "low"` and `include_reasoning: false`; a 400 retries once in prompt-only
+     mode, a truncated answer once with twice the budget, and an answer that breaks the output
+     schema once unchanged (Groq only; ADR-031 item 7 stays as it is for BharatCode). The first
+     three live `explain` runs (2026-12-25, `openai/gpt-oss-20b`) were refused: one answer broke the
+     schema in an unrecorded place, one proposed a patch although no snippet was sent, and one had
+     seven `fix_steps` where the strict schema's `maxItems` and the instructions allow six (also
+     after its retry). So: no `patch` property unless a snippet is sent; the instructions state the
+     limits; and an answer whose only fault is length is made to fit (surplus list entries join the
+     last allowed one, a long text is cut with "…", after redaction). Every other check of an answer
+     is as strict as before. `rejected_reason` names the failing field, never the model's text.
+     With these changes the next live run gave a valid explanation (once).
+  6. **Checked contract and explaining backend are separate.** Excerpts and check texts follow
+     the contract a finding belongs to, whichever model explains it. The Groq excerpts are copies
+     of contract rows; a test fails when they drift. `AISuggestion.backend` gains `"groq"`
+     (additive, ADR-010); AI output still changes no status (ADR-019).
+  7. **Live check.** `scripts/groq_probe.py` ran on 2026-12-25 against one free-tier account (49
+     requests, six of them repeats after a 429). It keeps statuses, header names, error types and
+     body shapes, never model output, IDs or a transcript (docs/GROQ_LIVE_RESULTS.md). One answer
+     is evidence of what Groq did, so texts resting on it carry the date and "observed once".
+  8. **What the live check changed.**
+     - 400s now stated as observed: `store: true`, `previous_response_id`, `include`, `prompt` on
+       /responses; `metadata` and `store: true` on Chat (newly refused by the mock and the
+       adapter; `store=True` on Chat is newly flagged by FC-GQ-009); structured outputs with
+       tools; a built-in tool on another model; a budget above the maximum.
+     - Accepted, so no longer refused by the mock or the adapter: `safety_identifier` and
+       `prompt_cache_key` (FC-GQ-004 is low when only these are sent).
+     - Structured outputs with streaming worked once. The docs still call it unsupported, so
+       FC-GQ-011 stays and says both.
+     - Two severities follow what Groq did (approved by the developer, 2026-12-25): FC-GQ-009 is
+       medium with `metadata` or `store=True` (400) and stays low for penalties; FC-GQ-011 is low
+       for streaming alone and stays medium otherwise. One expected_findings.json entry of each
+       changed.
+  9. **FC-GQ-016 is retired** before it shipped: Groq accepted `messages[].name` on user, assistant
+     and tool messages. The ID is not reused (ADR-012).
+  10. **The mock keeps the documented `x_groq.error` chunk** for a broken Chat stream. Groq sent an
+      SSE `error` event with an `error` object in both live attempts; SDK clients raise on that by
+      themselves, so the documented field is the harder case and existing results stay the same.
+      `GroqAdapter` handles both. Adding the live form as its own fault is a follow-up.
+- Consequences: `explain` works with Groq end to end and BharatCode results are unchanged. Still
+  [UNVERIFIED]: S7 (the only suitable models are Enterprise only), 422 errors, when Groq uses
+  `x_groq.error`, video input, keepalive comments, invalid tool-call arguments (T6).

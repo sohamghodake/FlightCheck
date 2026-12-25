@@ -11,6 +11,7 @@ import pytest
 from flightcheck.core.config import (
     GROQ_CATALOGUE_DATE,
     GROQ_DECOMMISSIONED_MODELS,
+    GROQ_LIVE_DATE,
     GROQ_MODELS,
     FlightCheckConfig,
 )
@@ -71,12 +72,15 @@ def test_every_groq_finding_cites_the_contract_and_a_groq_source(fixture_report:
 
 
 def test_http_status_is_claimed_only_for_status_backed_rows(fixture_report: Report) -> None:
-    """Contract rows with a documented status: C2, C4, M4, S8, T3 (prompt, §2)."""
+    """Contract rows with a documented status: C2, C4, M4, S8, T3 (prompt, §2). Any other status
+    comes from the live check and says so (ADR-039)."""
     for f in fixture_report.findings:
         if not f.rule_id.startswith("FC-GQ-"):
             continue
         if re.search(r"\b(HTTP )?4\d\d\b", f.message):
-            assert re.search(r"contract (C2|C4|M4|S8|T3)\b", f.message), f.message
+            documented = re.search(r"contract (C2|C4|M4|S8|T3)\b", f.message)
+            observed = GROQ_LIVE_DATE in f.message and "observed once" in f.message
+            assert documented or observed, f.message
         if "will be rejected" in f.message:
             assert "HTTP 400" in f.message, f.message
 
@@ -104,8 +108,18 @@ def test_previous_response_id_none_is_fine(tmp_path: Path) -> None:
 def test_unsupported_responses_param_from_a_variable_is_medium(tmp_path: Path) -> None:
     (found,) = _responses(tmp_path, f"{R}, safety_identifier=flag")
     assert (found.rule_id, found.confidence.value) == ("FC-GQ-004", "medium")
-    assert "[UNVERIFIED]" in found.message
-    assert _responses(tmp_path, f"{R}, truncation='auto'") == []  # R7 conflict: no rule
+    assert "accepted safety_identifier" in found.message and "observed once" in found.message
+    assert _responses(tmp_path, f"{R}, truncation='auto'") == []  # R7: accepted live, no rule
+
+
+def test_responses_params_groq_accepts_are_low_and_rejected_ones_medium(tmp_path: Path) -> None:
+    (accepted,) = _responses(tmp_path, f"{R}, prompt_cache_key='k', safety_identifier='u'")
+    assert accepted.severity.value == "low" and "HTTP 400" not in accepted.message
+    (rejected,) = _responses(tmp_path, f"{R}, prompt={{'id': 'p'}}")
+    assert rejected.severity.value == "medium" and "HTTP 400 to prompt" in rejected.message
+    (both,) = _responses(tmp_path, f"{R}, include=['x'], prompt_cache_key='k'")
+    assert both.severity.value == "medium"
+    assert "HTTP 400 to include and accepted prompt_cache_key" in both.message
 
 
 # --- FC-GQ-003 -------------------------------------------------------------------------------
@@ -186,7 +200,41 @@ def test_n(tmp_path: Path) -> None:
 def test_penalties(tmp_path: Path) -> None:
     assert _chat(tmp_path, f"{M}, presence_penalty=0.0, frequency_penalty=flag") == []
     (found,) = _chat(tmp_path, f"{M}, frequency_penalty=-0.5")
-    assert found.rule_id == "FC-GQ-009" and "has no effect" in found.message
+    assert found.rule_id == "FC-GQ-009" and "have no effect" in found.message
+    assert "HTTP 400" not in found.message  # accepted live
+
+
+def test_chat_metadata_and_store_were_rejected_live(tmp_path: Path) -> None:
+    (found,) = _chat(tmp_path, f"{M}, metadata={{'k': 'v'}}, store=True")
+    assert found.rule_id == "FC-GQ-009"
+    assert "`metadata`, `store`" in found.message and "HTTP 400" in found.message
+    assert "observed once" in found.message and "no effect" not in found.message
+    for extra in ("metadata=None", "metadata=flag", "store=False", "store=flag"):
+        assert _chat(tmp_path, f"{M}, {extra}") == []
+
+
+def test_severity_follows_what_groq_did_live(tmp_path: Path) -> None:
+    """ADR-039 item 8: a rejected request is medium, an accepted one low."""
+
+    def severity(source: str) -> str:
+        (found,) = _chat(tmp_path, f"{M}, {source}")
+        return found.severity.value
+
+    assert severity("presence_penalty=0.5") == "low"
+    assert severity("store=True") == "medium"
+    assert severity("presence_penalty=0.5, metadata={'k': 'v'}") == "medium"
+    tools = "tools=[{'type': 'function', 'function': {'name': 'f'}}]"
+    assert severity(f"stream=True, {_rf(True)}") == "low"
+    assert severity(f"{tools}, {_rf(True)}") == "medium"
+    assert severity(f"stream=True, {tools}, {_rf(True)}") == "medium"
+
+
+def test_message_name_is_not_flagged(tmp_path: Path) -> None:
+    """FC-GQ-016 is retired: Groq accepted messages[].name live (C2, C3; ADR-039)."""
+    call = "client.chat.completions.create(model='openai/gpt-oss-20b', messages=[{'role': 'user',"
+    source = f"{GROQ}def ask():\n    return {call} 'content': 'hi', 'name': 'a'}}])\n"
+    found = [f for f in _scan(tmp_path, source).findings if f.rule_id.startswith("FC-GQ-")]
+    assert found == []
 
 
 def test_deprecated_params(tmp_path: Path) -> None:

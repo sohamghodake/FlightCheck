@@ -67,7 +67,7 @@ FlightCheck checks Python AI applications for BharatCode API integration mistake
 Available:
   scan PATH                 static analysis against BharatCode's documented contract
   test PATH --allow-exec    run the app against a local traffic-recording mock
-  explain REPORT.json       opt-in explanations of findings using BharatCode
+  explain REPORT.json       opt-in explanations of findings (Groq or BharatCode)
   report REPORT.json        render a saved report as HTML or in the terminal
 
 \b
@@ -448,7 +448,7 @@ def _explain(
     config = load_config(repo, overrides)
 
     def consent(info: ConsentInfo) -> bool:
-        # Only asked when data would leave the process (backend bharatcode, ADR-031).
+        # Only asked when data would leave the process (bharatcode or groq; ADR-031, 039).
         render_consent_panel(err, info)
         if yes:
             return True
@@ -472,7 +472,7 @@ def _explain(
     for note in plan.notes:
         err.print(f"Note: {note}", markup=False, soft_wrap=True)
     if dry_run:
-        render_dry_run(console, plan.payloads(), plan.destination)
+        render_dry_run(console, plan.payloads(), plan.destination, plan.target)
         return 0
     explained = run_explain(report, config, options, plan=plan)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -499,7 +499,10 @@ def explain(
     llm: Annotated[
         LLMChoice | None,
         typer.Option(
-            "--llm", help="Backend [default: bharatcode if BHARATCODE_API_KEY is set, else none]."
+            "--llm",
+            help="Backend: none, fake, bharatcode or groq (sends to api.groq.com after consent) "
+            "[default: bharatcode if BHARATCODE_API_KEY is set, else none; groq only when "
+            "chosen].",
         ),
     ] = None,
     context: Annotated[
@@ -517,7 +520,12 @@ def explain(
         str | None, typer.Option("--model", help="Model ID [default: provider default].")
     ] = None,
     yes: Annotated[
-        bool, typer.Option("--yes", help="Consent to sending the shown data to BharatCode.")
+        bool,
+        typer.Option(
+            "--yes",
+            help="Consent to sending the shown data to the chosen provider (BharatCode, or Groq "
+            "at api.groq.com).",
+        ),
     ] = False,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Print the exact payload; send nothing.")
@@ -539,7 +547,8 @@ def explain(
         int, typer.Option("--verbose", "-v", count=True, help="More logging (-v, -vv).")
     ] = 0,
 ) -> None:
-    """Explain findings with BharatCode (opt-in, consented) or the deterministic fallback."""
+    """Explain findings with Groq or BharatCode (opt-in, consented) or the deterministic
+    fallback."""
     configure_logging(verbose)
     err = make_console(no_color=no_color, stderr=True)
     try:

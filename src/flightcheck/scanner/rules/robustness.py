@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
+from flightcheck.core.config import GROQ_LIVE_DATE
 from flightcheck.core.models import Confidence, Finding, Severity
 from flightcheck.scanner.engine import ALL_PROVIDERS, RuleContext, RuleMeta, rule
 from flightcheck.scanner.parser import (
@@ -437,7 +438,10 @@ def _string_rule(groq: bool, form: str) -> str:
         return "BharatCode requires a string tool output"
     if form == "chat":
         return "Groq documents the tool message `content` as a string (contract T5)"
-    return "a string tool output is the OpenAI convention Groq follows (contract T10, [UNVERIFIED])"
+    return (
+        "a string tool output is the OpenAI convention, which Groq accepted on "
+        f"{GROQ_LIVE_DATE} (contract T10, observed once)"
+    )
 
 
 @rule(GEN007)

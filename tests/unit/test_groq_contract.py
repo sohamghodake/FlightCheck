@@ -3,10 +3,11 @@
 import pytest
 
 from flightcheck.core.contract import (
+    GROQ_ACCEPTED_RESPONSES_PARAMS,
     GROQ_BUILTIN_TOOL_TYPES,
     GROQ_DOCUMENTED_TOOL_TYPES,
     GROQ_REJECTED_CHAT_PARAMS,
-    GROQ_UNSUPPORTED_RESPONSES_PARAMS,
+    GROQ_REJECTED_RESPONSES_PARAMS,
     groq_chat_contract_violations,
     groq_reasoning_violation,
     groq_responses_contract_violations,
@@ -18,7 +19,8 @@ from flightcheck.scanner.rules import groq as gq
 def test_constants_match_the_static_rules() -> None:
     """The mock/runtime and FC-GQ-* read the same contract rows (C2, R4, R9, T8)."""
     assert GROQ_REJECTED_CHAT_PARAMS == gq.REJECTED_CHAT_PARAMS
-    assert GROQ_UNSUPPORTED_RESPONSES_PARAMS == gq.UNSUPPORTED_RESPONSES_PARAMS
+    assert GROQ_REJECTED_RESPONSES_PARAMS == gq.REJECTED_RESPONSES_PARAMS
+    assert GROQ_ACCEPTED_RESPONSES_PARAMS == gq.ACCEPTED_RESPONSES_PARAMS
     assert GROQ_BUILTIN_TOOL_TYPES == gq.BUILTIN_TOOL_TYPES
     assert GROQ_DOCUMENTED_TOOL_TYPES == gq.DOCUMENTED_TOOL_TYPES
 
@@ -64,7 +66,22 @@ def test_reasoning_effort_m4() -> None:
     assert groq_reasoning_violation(None, "none") is None
 
 
-def test_responses_violations_flag_unverified_effects() -> None:
+def test_chat_metadata_and_store_true_are_observed_400s() -> None:
+    """C5: documented as not supported; 400 seen once in the live check (ADR-039)."""
+    found = groq_chat_contract_violations({"metadata": {"k": "v"}, "store": True, "n": 2})
+    assert [(v.field, v.status_documented) for v in found] == [
+        ("n", True),
+        ("metadata", False),
+        ("store", False),
+    ]
+    for body in ({"metadata": None}, {"metadata": {}}, {"store": False}, {"store": None}):
+        assert groq_chat_contract_violations(body) == []
+    # Accepted live: penalties (C5) and messages[].name (C2, C3).
+    named = [{"role": "user", "content": "hi", "name": "a"}]
+    assert groq_chat_contract_violations({"presence_penalty": 1, "messages": named}) == []
+
+
+def test_responses_violations_flag_observed_effects() -> None:
     body = {
         "store": True,
         "previous_response_id": "resp_1",
@@ -80,12 +97,12 @@ def test_responses_violations_flag_unverified_effects() -> None:
         "store",
         "previous_response_id",
         "include",
-        "safety_identifier",
-        "prompt_cache_key",
-        "prompt",
+        "prompt",  # safety_identifier and prompt_cache_key were accepted live (R4)
         "reasoning_effort",
     ]
-    assert [v.status_documented for v in found] == [False] * 6 + [True]  # only M4 is a 400
+    assert [v.status_documented for v in found] == [False] * 4 + [
+        True
+    ]  # only M4 is a documented 400
 
 
 @pytest.mark.parametrize(

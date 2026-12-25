@@ -41,6 +41,7 @@ from flightcheck.core.config import (
     BHARATCODE_PRO_ONLY_MODEL,
     GROQ_CATALOGUE_DATE,
     GROQ_DECOMMISSIONED_MODELS,
+    GROQ_LIVE_DATE,
     GROQ_MODELS,
     MAX_OUTPUT_TOKENS_CAP,
     ExpectConfig,
@@ -301,7 +302,7 @@ CHECKS: dict[str, CheckMeta] = {
             "in the tool result; never hard-code it.",
             groq_remediation="Echo the call's id as the tool message's tool_call_id (Groq "
             "requires them to match, contract T5; on /responses echo the function_call's "
-            "call_id, the OpenAI convention, [UNVERIFIED] for Groq: T10); never hard-code it.",
+            "call_id, the OpenAI convention Groq follows: T10); never hard-code it.",
             groq_doc_url=GROQ_DOC_LOCAL_TOOLS,
         ),
         CheckMeta(
@@ -798,8 +799,8 @@ def check_rt002(
         excerpt=lambda body: {"previous_response_id": body.get("previous_response_id")},
         provider=config.provider,
         groq_basis="Groq lists previous_response_id as not supported on /responses and keeps "
-        "no state (contract R3, R4). Whether Groq rejects it is [UNVERIFIED]; the mock answered "
-        "HTTP 400, labelled [UNVERIFIED].",
+        f"no state (contract R3, R4). Groq answered HTTP 400 when it was sent on {GROQ_LIVE_DATE} "
+        "(observed once); so does the mock.",
     )
 
 
@@ -1029,8 +1030,8 @@ def _groq_budget(requests: Sequence[RecordedExchange], scenario: Scenario) -> Ch
             CheckStatus.FAILED,
             f"{len(over)} request(s) asked for more output tokens than the model's documented "
             f"maximum (seq {_seqs(e for e, *_ in over)}): {'; '.join(limits)} (Groq's "
-            f"catalogue of {GROQ_DATE}, contract §1.8). What Groq does with a larger budget "
-            "is [UNVERIFIED].",
+            f"catalogue of {GROQ_DATE}, contract §1.8). Groq answered a larger Chat budget "
+            f"with HTTP 400 on {GROQ_LIVE_DATE} (observed once).",
             expected="≤ the model's maximum completion tokens",
             observed=", ".join(f"{k}={v}" for _, k, v, _, _ in over[:_MAX_EVIDENCE]),
             evidence=[
@@ -1180,8 +1181,8 @@ def check_rt009(
             CheckStatus.FAILED,
             f"{len(bad)} of {len(responses)} /responses request(s) sent store="
             f"{', '.join(values)} (seq {_seqs(bad)}); Groq accepts only store=false or null "
-            "(contract R5) and keeps no state. Whether Groq rejects store=true is "
-            "[UNVERIFIED]; the mock answers it with HTTP 400, labelled [UNVERIFIED].",
+            "(contract R5) and keeps no state. Groq answered store=true with HTTP 400 on "
+            f"{GROQ_LIVE_DATE} (observed once); so does the mock.",
             expected="store false, null or omitted",
             observed=f"store={', '.join(values)} in {len(bad)} request(s)",
             evidence=[
@@ -1270,8 +1271,9 @@ def check_rt015(
             scenario,
             CheckStatus.FAILED,
             f"{'; '.join(parts)}. Groq documents function tools, the built-in browser_search "
-            "and code_interpreter, and remote mcp tools (contract R9, T8); what Groq answers "
-            "for other tools is [UNVERIFIED].",
+            "and code_interpreter, and remote mcp tools (contract R9, T8). Groq answered "
+            f"browser_search on qwen/qwen3.8-27b with HTTP 400 on {GROQ_LIVE_DATE} (observed "
+            "once).",
             expected="function/mcp tools, built-in tools only on GPT-OSS models",
             observed="; ".join(parts),
             evidence=evidence,
@@ -1502,7 +1504,7 @@ def check_rt012(
                 "Groq requires a tool message's tool_call_id to match the call's id (contract T5)"
                 if rnd.tool.endpoint is Endpoint.CHAT_COMPLETIONS
                 else "a function_call_output pairs with its call only by call_id (OpenAI "
-                "convention, [UNVERIFIED] for Groq: contract T10)"
+                f"convention, accepted by Groq on {GROQ_LIVE_DATE}, observed once: contract T10)"
             )
         else:
             basis = "BharatCode pairs a result with its call only by call_id"
@@ -1606,7 +1608,7 @@ def _groq_tool_output(
 ) -> CheckResult:
     """FC-RT-013 on Groq. Chat: T5 documents a string, so another type is ``failed``; a list
     of content parts may still be accepted ([UNVERIFIED]) → ``needs_review``. Responses: the
-    function_call_output format is the OpenAI convention, [UNVERIFIED] for Groq (T10), so a
+    function_call_output format is the OpenAI convention (T10; a string was accepted once), so a
     non-string output is ``needs_review``."""
     chat_wrong = [(f, r) for f, r in wrong if r.style == "tool_message"]
     unverified = [*chat_parts, *[(f, r) for f, r in wrong if r.style != "tool_message"]]
@@ -1736,8 +1738,11 @@ def check_rt014(
             )
     if config.provider == "groq":
         if cont.endpoint is Endpoint.RESPONSES:
-            # R3 (replay history) is verified; the item format is the OpenAI convention (T10).
-            unverified = " (Responses item format: OpenAI convention, [UNVERIFIED] for Groq: T10)"
+            # R3 (replay history) is verified; Groq accepted the OpenAI item format once (T10).
+            unverified = (
+                " (Responses item format: OpenAI convention, accepted by Groq once; what Groq "
+                "does without the items is [UNVERIFIED]: T10)"
+            )
             stateless = "Groq's Responses API is not stateful (contract R3)"
         else:
             stateless = "Groq's Chat tool round trip carries them in the messages (contract T4, T5)"
@@ -2366,7 +2371,8 @@ def check_rt030(
         count = f" after {deltas} text delta(s)" if isinstance(deltas, int) else ""
         text = (
             f"a Chat stream that stopped{count} with a chunk carrying x_groq.error (Groq's "
-            "mid-stream error field, contract ST3; the wire format is [UNVERIFIED])"
+            "documented mid-stream error field, contract ST3; in the live check of "
+            f"{GROQ_LIVE_DATE} Groq sent an SSE `error` event instead, so handle both)"
         )
     elif fault.stream and config.provider == "groq":
         deltas = summary.get("deltas")

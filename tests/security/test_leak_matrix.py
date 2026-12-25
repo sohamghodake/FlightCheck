@@ -7,7 +7,9 @@ a Groq-format ``gsk_`` key (phase G2) goes into AI output and the app's stdout. 
 ``GROQ_API_KEY`` and ``GROQ_BASE_URL`` in the parent environment: neither may reach a child
 (BharatCode or Groq run; the apps print what they received) or any output, and a Groq app run
 through ``test`` must see only FlightCheck's fake key and the mock root (ADR-038).
-``scan``, ``test``, ``explain`` (fake, bharatcode, ``--dry-run``) and ``report`` (html and
+Phase G5 adds the Groq ``explain`` backend (injected transport, authenticated with the planted
+``GROQ_API_KEY``; its answers and an error body carry planted values) and its dry run (ADR-039).
+``scan``, ``test``, ``explain`` (fake, bharatcode, groq, ``--dry-run``) and ``report`` (html and
 terminal) run through the CLI at ``-vv``; every stdout, stderr (logs included) and written
 file is checked for every raw value. ``report`` runs with the planted environment removed, so
 the saved files must already be clean.
@@ -161,6 +163,35 @@ def _bharatcode_handler(request: httpx2.Request) -> httpx2.Response:
     return httpx2.Response(status, headers=headers, json=payload)
 
 
+GROQ_REQUESTS: list[httpx2.Request] = []
+
+
+def _groq_handler(request: httpx2.Request) -> httpx2.Response:
+    """Groq Chat: poisoned explanations, with a planted key in ``x_groq.id`` and headers too."""
+    GROQ_REQUESTS.append(request)
+    body = json.loads(request.content)
+    content = _poisoned_batch(body["messages"][1]["content"])
+    choice = {"index": 0, "message": {"role": "assistant", "content": content}}
+    payload = {
+        "id": "chatcmpl-leak",
+        "object": "chat.completion",
+        "model": body["model"],
+        "choices": [{**choice, "finish_reason": "stop"}],
+        "x_groq": {"id": f"req_{GROQ_KEY}"},
+    }
+    return httpx2.Response(200, headers={"x-request-id": GROQ_KEY}, json=payload)
+
+
+def _groq_error_handler(_request: httpx2.Request) -> httpx2.Response:
+    """Groq echoing keys in an error message (401)."""
+    message = f"Invalid API Key {GROQ_ENV_KEY} / {GROQ_KEY}"
+    return httpx2.Response(
+        401,
+        headers={"x-request-id": GROQ_KEY},
+        json={"error": {"message": message, "type": GROQ_KEY}},
+    )
+
+
 # --- running the commands -------------------------------------------------------------------
 
 
@@ -226,9 +257,23 @@ def _explain_and_report(
         _invoke(outputs, f"{prefix}explain bharatcode", ["explain", str(report), "--llm",
                 "bharatcode", "--yes", "--context", "snippets", "--repo", str(repo),
                 "--format", "all", "--output", str(out / "bc.explained.json")], (0,))  # fmt: skip
-    _invoke(outputs, f"{prefix}explain dry-run", ["explain", str(report), "--llm", "bharatcode",
-            "--context", "snippets", "--repo", str(repo), "--dry-run"], (0,))  # fmt: skip
-    for name in ("fake", "bc"):
+    for name, handler in (("groq", _groq_handler), ("groq-error", _groq_error_handler)):
+        groq_transport = httpx2.MockTransport(handler)
+        with mp.context() as inner:
+            inner.setattr(
+                orchestrator,
+                "explain_service",
+                lambda config, *, report=None, transport=groq_transport, **kw: DiagnosticService(
+                    config, catalogue=orchestrator.check_catalogue("groq"), transport=transport
+                ),
+            )
+            _invoke(outputs, f"{prefix}explain {name}", ["explain", str(report), "--llm",
+                    "groq", "--yes", "--context", "snippets", "--repo", str(repo), "--format",
+                    "all", "--output", str(out / f"{name}.explained.json")], (0,))  # fmt: skip
+    for name, llm in (("dry-run", "bharatcode"), ("groq dry-run", "groq")):
+        _invoke(outputs, f"{prefix}explain {name}", ["explain", str(report), "--llm", llm,
+                "--context", "snippets", "--repo", str(repo), "--dry-run"], (0,))  # fmt: skip
+    for name in ("fake", "bc", "groq", "groq-error"):
         _read(outputs, f"{prefix}{name} explained JSON", out / f"{name}.explained.json")
         _read(outputs, f"{prefix}{name} explained HTML", out / f"{name}.explained.html")
     with mp.context() as inner:
@@ -296,6 +341,10 @@ STATIC_NAMES = [
     "scan stdout", "scan stderr", "scan JSON", "scan HTML",
     "explain fake stdout", "explain fake stderr", "explain bharatcode stdout",
     "explain bharatcode stderr", "explain dry-run stdout", "explain dry-run stderr",
+    "explain groq stdout", "explain groq stderr", "explain groq-error stdout",
+    "explain groq-error stderr", "explain groq dry-run stdout", "explain groq dry-run stderr",
+    "groq explained JSON", "groq explained HTML", "groq-error explained JSON",
+    "groq-error explained HTML",
     "fake explained JSON", "fake explained HTML", "bc explained JSON", "bc explained HTML",
     "report html stdout", "report html stderr", "report HTML file",
     "report terminal stdout", "report terminal stderr",
@@ -359,7 +408,7 @@ def test_the_matrix_is_not_vacuous(static_outputs: dict[str, str]) -> None:
     assert {"FC-SEC-001", "FC-BC-001"} <= {f["rule_id"] for f in scan["findings"]}
     assert "bc_live_…[REDACTED]" in static_outputs["scan JSON"]  # the source literal
     assert "[REDACTED:LEAK_SERVICE_TOKEN]" in static_outputs["scan JSON"]  # FC-BC-001 excerpt
-    for name in ("fake", "bc"):
+    for name in ("fake", "bc", "groq"):
         explained = json.loads(static_outputs[f"{name} explained JSON"])
         texts = [s["explanation"] for s in explained["ai_suggestions"] if s["explanation"]]
         assert texts, f"{name}: the poisoned explanations were not accepted"
@@ -368,6 +417,17 @@ def test_the_matrix_is_not_vacuous(static_outputs: dict[str, str]) -> None:
         assert "password=[REDACTED]" in texts[0]["root_cause"]
         assert "gsk_…[REDACTED]" in texts[0]["impact"]
     assert "FC-SEC-001" in static_outputs["explain dry-run stdout"]  # the payload was printed
+    assert "FC-SEC-001" in static_outputs["explain groq dry-run stdout"]
+    # Groq really was called with the planted key, and only at its own host (ADR-039).
+    assert GROQ_REQUESTS and {r.url.host for r in GROQ_REQUESTS} == {"api.groq.com"}
+    assert {r.headers["authorization"] for r in GROQ_REQUESTS} == {f"Bearer {GROQ_ENV_KEY}"}
+    for request in GROQ_REQUESTS:
+        assert _leaks(request.content.decode("utf-8")) == []  # nor is any value sent to it
+    groq = json.loads(static_outputs["groq explained JSON"])["ai_suggestions"]
+    assert {s["request_id"] for s in groq} == {"req_gsk_…[REDACTED]"}
+    refused = json.loads(static_outputs["groq-error explained JSON"])["ai_suggestions"]
+    assert {s["fallback_reason"] for s in refused} == {"auth_or_plan"}
+    assert all("REDACTED" in s["rejected_reason"] for s in refused)
 
 
 @pytest.mark.slow

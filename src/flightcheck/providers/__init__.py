@@ -28,6 +28,7 @@ from flightcheck.providers.capabilities import (
     generic_profile,
     groq_profile,
 )
+from flightcheck.providers.groq import GroqAdapter
 from flightcheck.providers.registry import build_adapter
 
 __all__ = [
@@ -39,6 +40,7 @@ __all__ = [
     "CapabilityProfile",
     "ChatRequest",
     "FinishState",
+    "GroqAdapter",
     "ModelInfo",
     "NormalizedResponse",
     "ProviderAdapter",

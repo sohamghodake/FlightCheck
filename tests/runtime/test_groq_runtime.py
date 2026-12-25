@@ -365,7 +365,8 @@ def test_rt009_store_values() -> None:
     assert run("FC-RT-009", [rx(1, store=False), rx(2, store=None)]).status is PASSED
     result = run("FC-RT-009", [rx(1, store=False), rx(2, store=True)])
     assert result.status is FAILED and "seq 2" in result.message
-    assert "R5" in result.message and "[UNVERIFIED]" in result.message
+    assert "R5" in result.message and "HTTP 400" in result.message
+    assert "observed once" in result.message
     assert run("FC-RT-009", [rx(1, store="false")]).status is FAILED  # only false or null
     chat_only = run("FC-RT-009", [gx(1)])
     assert chat_only.status is SKIPPED
@@ -405,7 +406,7 @@ def test_rt015(model: str, tools: list, status: CheckStatus) -> None:
         result = run("FC-RT-015", exchanges)
         assert result.status is status
         if status is FAILED:
-            assert "R9" in result.message and "[UNVERIFIED]" in result.message
+            assert "R9" in result.message and "observed once" in result.message
 
 
 # --- FC-RT-006 / FC-RT-007 on Groq (§1.8, M1, M2) ----------------------------------------------
@@ -418,7 +419,7 @@ def test_rt006_uses_each_models_documented_maximum() -> None:
     assert run("FC-RT-006", [budget(MODEL, 65_536)]).status is PASSED  # BC's 32 000 not used
     over = run("FC-RT-006", [budget("llama-3.3-70b-versatile", 32_769)])
     assert over.status is FAILED and "allows 32768" in over.message
-    assert "[UNVERIFIED]" in over.message
+    assert "HTTP 400" in over.message and "observed once" in over.message
     assert run("FC-RT-006", [budget("qwen/qwen3.8-27b", 16_385, "max_tokens")]).status is FAILED
     assert run("FC-RT-006", [budget(MODEL, "lots")]).status is NEEDS_REVIEW
     assert run("FC-RT-006", [budget("some/new-model", 10)]).status is NEEDS_REVIEW
@@ -446,10 +447,11 @@ def test_rt007_against_groqs_catalogue() -> None:
     assert enterprise.status is NEEDS_REVIEW and enterprise.severity is Severity.INFO
 
 
-def test_rt002_on_groq_cites_r4_and_labels_the_status_unverified() -> None:
+def test_rt002_on_groq_cites_r4_and_says_the_status_was_observed_once() -> None:
     result = run("FC-RT-002", [rx(1, previous_response_id="resp_1")])
     assert result.status is FAILED
-    assert "R4" in result.message and "[UNVERIFIED]" in result.message
+    assert "R4" in result.message and "HTTP 400" in result.message
+    assert "observed once" in result.message
     assert run("FC-RT-002", [rx(1, previous_response_id=None)]).status is PASSED
 
 
@@ -595,7 +597,7 @@ def test_groq_stream_failure_text_names_x_groq_error() -> None:
     result = run("FC-RT-030", [fault], S06)
     assert result.status is NEEDS_REVIEW
     assert "x_groq.error" in result.message and "ST3" in result.message
-    assert "[UNVERIFIED]" in result.message
+    assert "SSE `error` event" in result.message  # what the live check saw
 
 
 def test_groq_truncated_tool_call_mentions_failed_generation() -> None:

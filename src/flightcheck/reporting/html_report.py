@@ -79,8 +79,9 @@ MOCK_FIDELITY_NOTICES = {
 # A Groq run of `flightcheck test` (ADR-038, metadata.options.mock_provider == "groq").
 GROQ_DOCUMENTATION_NOTICE = (
     "Runtime results were observed with FlightCheck's local mock, which models Groq's public "
-    "documentation (read 18 Nov 2026); details Groq does not document are marked [UNVERIFIED]. "
-    "They were not compared with the live API, so a passed check means “behaved correctly "
+    "documentation (read 18 Nov 2026); details Groq does not document are marked [UNVERIFIED], or "
+    "“observed once” where a single live request showed them (25 Dec 2026). The mock as a whole "
+    "was not compared with the live API, so a passed check means “behaved correctly "
     "against the documented contract”, not “works against Groq”."
 )
 # Plan §16.2 / docs/RULES.md "Explicit limitations", as plain text.

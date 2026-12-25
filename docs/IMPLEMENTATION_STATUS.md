@@ -1,4 +1,4 @@
-# Implementation status — updated 2026-11-18 (Phase G4)
+# Implementation status — updated 2026-12-25 (Phase G5)
 
 | Phase | Title                                                                     | Status      | Date       | Commit                                         | Notes                                                    |
 | ----- | ------------------------------------------------------------------------- | ----------- | ---------- | ---------------------------------------------- | -------------------------------------------------------- |
@@ -21,7 +21,7 @@
 | G2    | Groq detection, provider profile, constants, redaction                    | done        | 2026-11-18 | `feat: Groq provider profile and detection (phase G2)` | 1520 tests; ADR-036; same chat as G1; see PHASE_G2.md |
 | G3    | Groq static rules (`FC-GQ-*`), GEN/SEC adaptations                        | done        | 2026-11-18 | `feat(rules): Groq contract rules (phase G3)`  | 1691 tests; ADR-037; FC-GQ-016 held (G5), FC-GQ-020 reserved; see PHASE_G3.md |
 | G4    | Groq mock, scenarios and runtime checks                                   | done        | 2026-11-18 | `feat(runtime): Groq mock, scenarios and runtime checks (phase G4)` | 1907 tests; ADR-038; FC-RT-045 (P1) deferred; see PHASE_G4.md |
-| G5    | Groq adapter, `explain --llm groq`, live verification                     | not started |            |                                                | Needs a Groq key (developer's environment only)          |
+| G5    | Groq adapter, `explain --llm groq`, live verification                     | done        | 2026-12-25 | `feat: Groq adapter, explain --llm groq and live verification (phase G5)` | 2077 tests; ADR-039; live probe ran 2026-12-25; FC-GQ-016 retired; see PHASE_G5.md |
 | G6    | BharatCode removal and documentation cleanup                              | not started |            |                                                | Decides schema 1.x legacy value vs 2.0 (ADR-035 item 4)  |
 
 The commit column names the phase commit by its message; find its hash with
@@ -77,7 +77,7 @@ The commit column names the phase commit by its message; find its hash with
   `render_html`, `write_html`) renders the packaged template
   `reporting/templates/report.html.j2` (Jinja2 `autoescape=True`, no JavaScript, no external
   assets; ADR-021, ADR-032).
-- Tests: 1907 (`tests/cli`, `tests/unit`, `tests/scanner`, `tests/security`, `tests/mock`,
+- Tests: 2077 plus 4 opt-in live tests in `tests/live` (`tests/cli`, `tests/unit`, `tests/scanner`, `tests/security`, `tests/mock`,
   `tests/providers`, `tests/runtime`, `tests/diagnostics`, `tests/architecture`; fixtures in
   `tests/fixtures/parse`, `tests/fixtures/detect_groq` (G2), `tests/fixtures/rules` and the 19
   apps in `tests/fixtures/apps` (6 `groq_*` apps since G4),
@@ -94,7 +94,7 @@ The commit column names the phase commit by its message; find its hash with
   `flightcheck scan src --fail-on low` on 3.11/3.12/3.13);
   `.github/workflows/flightcheck-example.yml` is manual-only (`workflow_dispatch`; docs/CI.md).
   Everything through G4 is pushed and CI is green on GitHub (Python 3.11/3.12/3.13; confirmed
-  by the developer, 2026-11-18).
+  by the developer, 2026-11-18). G5 is committed, not pushed.
 - Security and architecture (Phase 11): `tests/security` (leak matrix over every output,
   no-execution, path traversal, keys in `flightcheck.toml`, scan redaction) and
   `tests/architecture/test_imports.py` (ADR-034; orchestrator → mock allowed). `core.redact`
@@ -111,14 +111,19 @@ The commit column names the phase commit by its message; find its hash with
   `GROQ_PROFILE` in `providers/capabilities.py`, detection of `groq` call sites (groq SDK
   clients, `api.groq.com`, `GROQ` env names, Groq models as supporting signals), `scan
   --provider groq`, and `gsk_` key redaction. `test` runs Groq apps as Groq since
-  G4; `explain` is still BharatCode-only (G5).
+  G4; `explain --llm groq` works since G5.
+- Groq adapter and live check (G5, ADR-039): `providers/groq.py` (`GroqAdapter`, raw HTTP),
+  `explain --llm groq` (never chosen by a key alone; consent names Groq and its host), Groq
+  contract excerpts tested against docs/GROQ_CONTRACT.md. `scripts/groq_probe.py` ran live on
+  2026-12-25 (49 requests); results in docs/GROQ_LIVE_RESULTS.md. Re-run it only with the
+  developer's key and consent; the account allowed 10 requests per minute and 100 per day.
 - Groq rules (G3, ADR-037): `scanner/rules/groq.py` (FC-GQ-001…015, 017…019; category
   `groq-contract`; each cites a docs/GROQ_CONTRACT.md row, read 18 Nov 2026), gated per family:
   `auto` (call sites classified `groq`, low-confidence downgrade), `forced` (`--provider
   groq`), `disabled` (`--provider bharatcode`/`openai_compatible`); the full table is in
   docs/RULES.md and ADR-037. FC-GEN-001…007 cite Groq on `groq` call sites; FC-GEN-005 gives
   groq SDK clients an info note (60 s default); FC-SEC-001 detects `gsk_` keys and Groq
-  placeholders and names `GROQ_API_KEY`. FC-GQ-016 is held until G5; FC-GQ-020 is reserved.
+  placeholders and names `GROQ_API_KEY`. FC-GQ-016 is retired (G5); FC-GQ-020 is reserved.
 - Groq runtime (G4, ADR-038): the mock serves Groq routes under `/openai/v1` beside the
   BharatCode ones (the route prefix selects the behaviour; Groq body/stream/error shapes, Groq's
   documented 400s and [UNVERIFIED]-labelled R4/R5 400s via `core.contract`; `HTTP_ERROR`
@@ -136,15 +141,15 @@ The commit column names the phase commit by its message; find its hash with
 
 ## Next phase
 
-- Phase G5 (new chat): Groq adapter, `explain --llm groq`, live verification (docs/GROQ_CONTRACT.md
-  §4.8, items marked G5). Needs the developer's `GROQ_API_KEY` in their own environment (never
-  pasted). Start from docs/handoffs/PHASE_G4.md. The BharatCode path must stay green (ADR-035
-  item 2).
+- Phase G6 (new chat, the last planned phase): remove the BharatCode path, clean up the docs
+  (README, RULES, ARCHITECTURE, CLI help still describe BharatCode) and decide the report schema
+  question (ADR-035 item 4). Start from docs/handoffs/PHASE_G5.md.
 - Still open (P1): the `ci` command, Markdown output, the §19.8 tool-using diagnostic
   agent, the malformed-JSON repair attempt, FC-GEN-008/009, FC-SEC-003, FC-RT-010/031/042/043, FC-RT-045 (Groq invalid tool call; G4 P1),
   scenarios S02b/S07–S10, `use_current_python`, `--force-exec`, `flightcheck test --config
   FILE`, the generic OpenAI-compatible adapter and the `providers` command, FC-GQ-020. FC-BC-009
-  retires with the BharatCode family in G6; FC-GQ-016 is decided in G5.
+  retires with the BharatCode family in G6. From G5: the live `error`-event form as a mock fault,
+  a rule for file/audio input on Groq's /responses (R13), golden response shapes for the mock.
 
 ## Dropped / deferred (per plan §7.3)
 

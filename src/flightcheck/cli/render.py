@@ -10,6 +10,7 @@ import traceback
 from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from rich.console import Console
 from rich.panel import Panel
@@ -46,6 +47,7 @@ class LLMChoice(StrEnum):
     NONE = "none"
     FAKE = "fake"
     BHARATCODE = "bharatcode"
+    GROQ = "groq"  # G5 (ADR-039)
 
 
 class ContextChoice(StrEnum):
@@ -165,6 +167,10 @@ class ConsentView(Protocol):
     calls: int
     files: list[str]
     notes: list[str]
+    provider: str  # "BharatCode" or "Groq"
+
+
+_PROVIDER_LABELS = {"bharatcode": "BharatCode", "groq": "Groq"}
 
 
 def is_interactive(environ: dict[str, str] | None = None) -> bool:
@@ -180,8 +186,9 @@ def is_interactive(environ: dict[str, str] | None = None) -> bool:
 
 def render_destination(console: Console, *, backend: str, destination: str | None) -> None:
     """§20.5: the destination host is printed on every explain run."""
-    if backend == "bharatcode" and destination:
-        line = f"Destination: {destination} (BharatCode; sent only after consent)"
+    if backend in _PROVIDER_LABELS and destination:
+        label = _PROVIDER_LABELS[backend]
+        line = f"Destination: {destination} ({label}; sent only after consent)"
     else:
         line = f"Destination: none — backend '{backend}' runs locally; nothing is sent"
     console.print(Text(redact(line)), soft_wrap=True)
@@ -190,7 +197,9 @@ def render_destination(console: Console, *, backend: str, destination: str | Non
 def render_consent_panel(console: Console, info: ConsentView) -> None:
     """The consent screen (§19.3). Everything in it is redacted."""
     files = ", ".join(info.files) if info.files else "none (no source code is sent)"
+    host = urlsplit(info.destination).hostname or info.destination
     lines = [
+        f"Provider:    {info.provider} ({host})",
         f"Destination: {info.destination}",
         f"Model:       {info.model}",
         f"Context:     {info.context}",
@@ -203,7 +212,7 @@ def render_consent_panel(console: Console, info: ConsentView) -> None:
     console.print(
         Panel(
             Text(redact("\n".join(lines))),
-            title="Send to BharatCode?",
+            title=f"Send to {info.provider}?",
             title_align="left",
             border_style="yellow",
             expand=False,
@@ -211,10 +220,16 @@ def render_consent_panel(console: Console, info: ConsentView) -> None:
     )
 
 
-def render_dry_run(console: Console, payloads: list[dict[str, Any]], destination: str) -> None:
-    """``--dry-run``: the exact request bodies, redacted, and a "nothing sent" line."""
+def render_dry_run(
+    console: Console,
+    payloads: list[dict[str, Any]],
+    destination: str,
+    target: str = "bharatcode",
+) -> None:
+    """``--dry-run``: the exact request bodies that ``--llm <target>`` would send, redacted,
+    and a "nothing sent" line."""
     console.print(
-        Text(f"Dry run: the {len(payloads)} request(s) that --llm bharatcode would send."),
+        Text(f"Dry run: the {len(payloads)} request(s) that --llm {target} would send."),
         soft_wrap=True,
     )
     for number, payload in enumerate(payloads, 1):

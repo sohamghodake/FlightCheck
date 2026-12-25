@@ -243,7 +243,11 @@ def error_from_transport(exc: Exception, *, provider: str = "provider") -> Provi
         return ProviderError(
             ErrorKind.TIMEOUT,
             f"No answer from {provider} in time ({name}).",
-            hint="Requests can queue on BharatCode; raise providers.<name>.timeout.read_s.",
+            hint=(
+                f"Raise providers.{provider}.timeout.read_s if {provider} needs longer."
+                if provider == "groq"
+                else "Requests can queue on BharatCode; raise providers.<name>.timeout.read_s."
+            ),
         )
     if isinstance(exc, httpx2.UnsupportedProtocol | httpx2.InvalidURL):
         return ProviderError(

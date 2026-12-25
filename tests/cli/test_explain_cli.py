@@ -390,3 +390,107 @@ def test_help_lists_explain_as_available() -> None:
     result = runner.invoke(app, ["--help"])
     available = result.output.split("Coming in later phases")[0]
     assert "explain REPORT.json" in available
+
+
+# --- Groq backend (phase G5, ADR-039) ----------------------------------------------------------
+
+GROQ_KEY = "gsk_" + "cliGroqTestKey0001"
+
+
+def test_groq_dry_run_needs_no_key_and_sends_nothing(scan_report: Path, no_send: list[str]) -> None:
+    result = _explain(str(scan_report), "--dry-run", "--llm", "groq", env={"GROQ_API_KEY": ""})
+    assert result.exit_code == 0, result.output
+    assert "the 1 request(s) that --llm groq would send" in result.stdout
+    assert "POST https://api.groq.com/openai/v1/chat/completions" in result.stdout
+    assert '"max_completion_tokens": 4000' in result.stdout
+    assert '"strict": true' in result.stdout and '"reasoning_effort": "low"' in result.stdout
+    assert "Destination: https://api.groq.com/openai/v1/chat/completions" in result.stderr
+    assert "Send to Groq?" not in result.stderr  # a dry run never asks
+    assert no_send == []
+
+
+def test_groq_without_yes_in_a_non_interactive_session_exits_2(
+    scan_report: Path, no_send: list[str]
+) -> None:
+    result = _explain(str(scan_report), "--llm", "groq", env={"GROQ_API_KEY": GROQ_KEY})
+    assert result.exit_code == 2, result.output
+    assert "Destination: https://api.groq.com/openai/v1/chat/completions (Groq;" in result.stderr
+    assert "Send to Groq?" in result.stderr
+    assert "Provider:    Groq (api.groq.com)" in result.stderr
+    assert GROQ_KEY not in result.output and no_send == []
+    assert not scan_report.with_name("flightcheck-report.explained.json").exists()
+
+
+def test_a_groq_key_alone_does_not_choose_groq(scan_report: Path, no_send: list[str]) -> None:
+    result = _explain(str(scan_report), env={"GROQ_API_KEY": GROQ_KEY, "BHARATCODE_API_KEY": ""})
+    assert result.exit_code == 0, result.output
+    assert "Destination: none" in result.stderr and "Send to Groq?" not in result.stderr
+    suggestion = read_report(scan_report.with_name("flightcheck-report.explained.json"))
+    assert suggestion.ai_suggestions[0].fallback_reason == "no_key"
+    assert no_send == []
+
+
+def test_groq_with_yes_through_an_injected_transport(
+    scan_report: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from flightcheck import orchestrator
+    from flightcheck.diagnostics.service import DiagnosticService
+
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        body = json.loads(request.content)
+        document = json.loads(body["messages"][1]["content"])
+        items = [
+            {
+                "rule_id": g["rule_id"],
+                "finding_ids": [i["finding_id"] for i in g["instances"]],
+                "summary": "s", "root_cause": "r", "impact": "i", "fix_steps": ["f"],
+                "patch": None, "caveats": [], "model_stated_confidence": "low",
+            }
+            for g in document["groups"]
+        ]  # fmt: skip
+        answer = {
+            "id": "chatcmpl-x",
+            "object": "chat.completion",
+            "model": body["model"],
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {
+                        "role": "assistant",
+                        "content": json.dumps({"explanations": items}),
+                    },
+                    "finish_reason": "stop",
+                }
+            ],
+            "x_groq": {"id": "req_cli_1"},
+        }
+        return httpx2.Response(200, json=answer)
+
+    transport = httpx2.MockTransport(handler)
+    monkeypatch.setattr(
+        orchestrator,
+        "explain_service",
+        lambda config, **kw: DiagnosticService(
+            config, catalogue=orchestrator.check_catalogue(), transport=transport
+        ),
+    )
+    result = _explain(str(scan_report), "--llm", "groq", "--yes", env={"GROQ_API_KEY": GROQ_KEY})
+    assert result.exit_code == 0, result.output
+    assert "Send to Groq?" in result.stderr and GROQ_KEY not in result.output
+    assert seen and seen[0].url.host == "api.groq.com"
+    assert seen[0].headers["authorization"] == f"Bearer {GROQ_KEY}"
+    original = read_report(scan_report)
+    explained = read_report(scan_report.with_name("flightcheck-report.explained.json"))
+    assert _deterministic(explained) == _deterministic(original)
+    assert {s.backend for s in explained.ai_suggestions} == {"groq"}
+    assert all(s.request_id == "req_cli_1" for s in explained.ai_suggestions if s.explanation)
+    assert any(s.explanation for s in explained.ai_suggestions)
+
+
+def test_explain_help_names_groq() -> None:
+    result = runner.invoke(app, ["explain", "--help"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0
+    assert "groq" in result.stdout and "api.groq.com" in result.stdout

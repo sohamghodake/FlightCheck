@@ -30,6 +30,7 @@ from flightcheck.core.models import (
     TestRequest,
     worst_status,
 )
+from flightcheck.diagnostics.context import checked_provider
 from flightcheck.diagnostics.service import (
     ConsentInfo,
     DiagnosticService,
@@ -57,6 +58,7 @@ from flightcheck.runtime.validators import (
     by_seq,
     error_all,
     evaluate,
+    meta_for,
     report_once,
     skip_all,
     to_finding,
@@ -522,22 +524,32 @@ def run_test(
 # --- explain (Phase 8) ----------------------------------------------------------------------
 
 
-def check_catalogue() -> dict[str, tuple[str, str]]:
-    """Runtime check ID → (title, remediation). Diagnostics may not import the runtime, so the
-    orchestrator hands it the catalogue for ``needs_review`` checks (ADR-031)."""
-    return {check_id: (meta.title, meta.remediation) for check_id, meta in CHECKS.items()}
+def check_catalogue(provider: RuntimeProvider = "bharatcode") -> dict[str, tuple[str, str]]:
+    """Runtime check ID → (title, remediation) as a run of ``provider`` words them
+    (``validators.meta_for``, ADR-038 item 9). Diagnostics may not import the runtime, so the
+    orchestrator hands it the catalogue for ``needs_review`` checks (ADR-031, ADR-039)."""
+    catalogue: dict[str, tuple[str, str]] = {}
+    for check_id in CHECKS:
+        title, remediation, _ = meta_for(check_id, provider)
+        catalogue[check_id] = (title, remediation)
+    return catalogue
 
 
-def explain_service(config: FlightCheckConfig, **kwargs: object) -> DiagnosticService:
-    """``kwargs`` are test injections (``transport``, ``sleep``, ``now``, ``clock``)."""
-    return DiagnosticService(config, catalogue=check_catalogue(), **kwargs)  # type: ignore[arg-type]
+def explain_service(
+    config: FlightCheckConfig, *, report: Report | None = None, **kwargs: object
+) -> DiagnosticService:
+    """The diagnostic service, with the check catalogue of the provider ``report`` was run
+    against (``metadata.options.mock_provider``; BharatCode without a report). ``kwargs`` are
+    test injections (``transport``, ``sleep``, ``now``, ``clock``)."""
+    provider = checked_provider(report) if report is not None else "bharatcode"
+    return DiagnosticService(config, catalogue=check_catalogue(provider), **kwargs)  # type: ignore[arg-type]
 
 
 def plan_explain(
     report: Report, config: FlightCheckConfig, options: ExplainOptions, **kwargs: object
 ) -> ExplainPlan:
     """Select context and build the requests; no network, no consent (also ``--dry-run``)."""
-    return explain_service(config, **kwargs).prepare(report, options)
+    return explain_service(config, report=report, **kwargs).prepare(report, options)
 
 
 def run_explain(
@@ -549,7 +561,7 @@ def run_explain(
     **kwargs: object,
 ) -> Report:
     """A copy of ``report`` with ``ai_suggestions``; nothing else changes (ADR-019)."""
-    return explain_service(config, **kwargs).explain(report, options, plan=plan)
+    return explain_service(config, report=report, **kwargs).explain(report, options, plan=plan)
 
 
 __all__ = [

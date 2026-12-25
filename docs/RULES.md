@@ -7,7 +7,8 @@ rules that rest on a documented BharatCode fact) cites
 
 Every Groq rule (`FC-GQ-*`, phase G3, ADR-037) cites a row of
 [GROQ_CONTRACT.md](GROQ_CONTRACT.md) (Groq's documentation and the `groq` SDK v1.7.0, read
-**18 Nov 2026**). Items marked **[UNVERIFIED]** there stay so until phase G5 verifies them live;
+**18 Nov 2026**). Items marked **[UNVERIFIED]** there were not settled by the live check of 25 Dec 2026
+(phase G5, ADR-039); messages resting on that check say "observed once";
 a Groq rule claims an HTTP status only where the contract states it (rows C2, C4, M4, S8, T3).
 
 Each rule has `bad_*.py` and `good_*.py` fixtures under `tests/fixtures/rules/<rule_id>/` and exact
@@ -73,28 +74,28 @@ variable, one confidence level lower (the FC-BC-002 precedent).
 
 | ID        | Title | Detection | Severity / confidence | Fix | Contract row |
 | --------- | ----- | --------- | --------------------- | --- | ------------ |
-| FC-GQ-001 | `store=True` on `/responses` | Responses call with literal `store` `True`. Groq documents `store` as not supported yet, accepting only `false`/`null`; the effect of `true` is **[UNVERIFIED]** (no status claimed). | high / high | Remove it (Groq's default is `false`); replay history in `input`. | R4, R5 |
-| FC-GQ-002 | `previous_response_id` used | Responses call passing `previous_response_id` with any value except literal `None`. Not stateful; the response field is always null. | high / high (literal), high / medium (variable) | Remove it; send prior turns and `output` items in `input`. | R4, R6 |
+| FC-GQ-001 | `store=True` on `/responses` | Responses call with literal `store` `True`. Groq documents `store` as not supported yet, accepting only `false`/`null`; `true` got HTTP 400 live (observed once). | high / high | Remove it (Groq's default is `false`); replay history in `input`. | R4, R5 |
+| FC-GQ-002 | `previous_response_id` used | Responses call passing `previous_response_id` with any value except literal `None`. Not stateful; the response field is always null; HTTP 400 live (observed once). | high / high (literal), high / medium (variable) | Remove it; send prior turns and `output` items in `input`. | R4, R6 |
 | FC-GQ-003 | Unsupported hosted or built-in tool | `tools` (literal or one hop), both endpoints: a `type` other than `function`, `mcp`, `browser_search`, `code_interpreter`; or a built-in tool (`browser_search`, `code_interpreter`) with a literal model other than `openai/gpt-oss-20b`/`-120b`. | high / high (literal), high / medium (one hop) | Use your own function tools, or a GPT-OSS model for built-in tools. | R9, T8 |
-| FC-GQ-004 | Unsupported Responses parameter | Responses call with `include`, `safety_identifier`, `prompt_cache_key` or `prompt` (not `None`). Not `truncation` (R7 conflict). Rejected or ignored is **[UNVERIFIED]**. | medium / high (literal), medium / medium (variable) | Remove them. | R4 (P1) |
+| FC-GQ-004 | Unsupported Responses parameter | Responses call with `include`, `safety_identifier`, `prompt_cache_key` or `prompt` (not `None`). Not `truncation` (accepted live, R7). Live, once each: `include` and `prompt` got HTTP 400; `safety_identifier` and `prompt_cache_key` were accepted. | medium, or low when only accepted parameters are sent / high (literal), medium (variable) | Remove them. | R4 (P1) |
 | FC-GQ-005 | Output budget above the model's maximum | Literal model in the catalogue and literal `max_completion_tokens`/`max_tokens` (Chat) or `max_output_tokens` (Responses) above its max completion tokens (e.g. 65 536 GPT-OSS, 32 768 Llama 3.3 70B, 16 384 Qwen 3.8). | medium / high | Stay within the model's maximum (Responses: includes reasoning). | §1.8 |
 | FC-GQ-006 | Model not in Groq's catalogue, decommissioned or preview | Literal `model`: decommissioned ID (`GROQ_DECOMMISSIONED_MODELS`) → high/high ("requests return errors"); not in the catalogue → medium/medium; `llama-3.3-70b-versatile`/`llama-3.1-8b-instant` (Enterprise-only, shut down for free/developer tiers 16 Aug 2026) → low/high; preview model → info/high. | see detection | A production model from Groq's models page or `GET /models`. | §1.8, M1, M2 |
-| FC-GQ-007 | Chat parameter rejected by Groq | Chat call with `logprobs`, `logit_bias` or `top_logprobs` given a literal other than `None`/`False` (whether `False` counts is **[UNVERIFIED]**). Documented 400. | high / high | Remove them. | C2 |
+| FC-GQ-007 | Chat parameter rejected by Groq | Chat call with `logprobs`, `logit_bias` or `top_logprobs` given a literal other than `None`/`False` (`logprobs=False` was accepted live). Documented 400. | high / high | Remove them. | C2 |
 | FC-GQ-008 | `n` other than 1 | Chat call with a literal integer `n` ≠ 1. Documented 400. | high / high | Drop `n`; make separate requests. | C4 |
-| FC-GQ-009 | Parameter with no effect on Groq | Chat call with a non-zero literal `frequency_penalty`/`presence_penalty`, or literal `metadata`. Ignored or rejected is **[UNVERIFIED]**. | low / medium | Remove them. | C5 (P1) |
+| FC-GQ-009 | Chat parameter Groq does not support | Chat call with a non-zero literal `frequency_penalty`/`presence_penalty` (accepted live, assume no effect), or literal non-empty `metadata` or `store=True` (HTTP 400 live, observed once each). | low / medium; medium / medium with `metadata` or `store=True` | Remove them. | C5 (P1) |
 | FC-GQ-010 | Deprecated Chat parameter | Chat call with `max_tokens` (use `max_completion_tokens`), `functions` (use `tools`) or `function_call` (use `tool_choice`), not `None`. | low / high (literal), low / medium (variable) | Use the replacements. | C6, C9 (P1) |
-| FC-GQ-011 | Structured output on an unsupported model or mode | Literal `json_schema` format (Chat `response_format`, Responses `text.format`) with a catalogue model that lists no JSON-schema support, or `strict: True` with a best-effort-only model; or `json_schema` together with `stream=True` or a non-empty literal/one-hop `tools`. Effects **[UNVERIFIED]**. | medium / high | Use a model from S3, JSON object mode, no stream/tools. | S3, S5, T9 |
+| FC-GQ-011 | Structured output on an unsupported model or mode | Literal `json_schema` format (Chat `response_format`, Responses `text.format`) with a catalogue model that lists no JSON-schema support, or `strict: True` with a best-effort-only model; or `json_schema` together with `stream=True` or a non-empty literal/one-hop `tools`. Live, once each on GPT-OSS 20B: accepted with streaming, HTTP 400 with tools; an unlisted model is **[UNVERIFIED]**. | medium / high; low / high for streaming alone | Use a model from S3, JSON object mode, no stream/tools. | S3, S5, T9 |
 | FC-GQ-012 | Strict schema not strict-compatible | Literal `strict: True` schema in which an object (nested, `items`, `$defs`, `anyOf`…) lacks `additionalProperties: false` or leaves a property out of `required`. | medium / medium | Require every property; `additionalProperties: false`. | S2 (P1) |
 | FC-GQ-013 | JSON object mode without JSON instructions | Chat call with literal `response_format={"type": "json_object"}` and a literal `messages` list in which no string mentions "json". Heuristic (ADR-013): "not observed" wording. | low / medium | Ask for JSON in the prompt. | S6 (P1) |
-| FC-GQ-014 | Invalid reasoning parameters | Literal reasoning effort (Chat `reasoning_effort`, Responses `reasoning.effort`) outside the catalogue model's documented values → high/high (400); Chat `reasoning_format` on GPT-OSS, or with a literal `include_reasoning` → medium/high (status **[UNVERIFIED]**); `reasoning_format="raw"` with `json_object` mode or non-empty tools → high/high (400). | see detection | Documented efforts only; no `reasoning_format` on GPT-OSS; `parsed`/`hidden` with JSON mode or tools. | M4, M5, S8 |
+| FC-GQ-014 | Invalid reasoning parameters | Literal reasoning effort (Chat `reasoning_effort`, Responses `reasoning.effort`) outside the catalogue model's documented values → high/high (400); Chat `reasoning_format` on GPT-OSS, (status **[UNVERIFIED]**) or with a literal `include_reasoning` (HTTP 400 live, observed once) → medium/high; `reasoning_format="raw"` with `json_object` mode or non-empty tools → high/high (400). | see detection | Documented efforts only; no `reasoning_format` on GPT-OSS; `parsed`/`hidden` with JSON mode or tools. | M4, M5, S8 |
 | FC-GQ-015 | Wrong base URL for the client library | Client constructor: `groq.Groq`/`AsyncGroq` whose `base_url` (literal or fragments) ends in `/openai/v1` (the SDK adds it again); `openai.OpenAI`/`AsyncOpenAI` whose `base_url` names `api.groq.com` without `/openai/v1`; an `httpx`/`httpx2` client on `api.groq.com` without `/openai/v1` that posts to a path without it. | high / high | groq SDK: omit `base_url`; OpenAI SDK/raw HTTP: `https://api.groq.com/openai/v1`. | A1, K4 |
 | FC-GQ-017 | `responses` called on the groq SDK | `responses.create|stream|parse` whose resolved client is `groq.Groq`/`AsyncGroq` (v1.7.0 has no `responses` resource; SDK-version dependent). | high / medium | Use the OpenAI SDK with Groq's base URL, or `chat.completions`. | R14, K8 |
 | FC-GQ-018 | Too many stop sequences or tools | Chat literal `stop` list longer than 4; literal (or one-hop) `tools` list longer than 128. | medium / high (one-hop tools: medium) | At most 4 stops, 128 tools. | C7, T1 (P1) |
 | FC-GQ-019 | `stream_options` without streaming | Chat call with `stream_options` (not `None`) and `stream` literal `False` or absent. A variable `stream` is not flagged (it may be `True`). | low / high | Set `stream_options` only with `stream=True`. | C10 (P1) |
 
-Reserved, not implemented: **FC-GQ-016** (`name` on a message: contract C2 says 400, C3
-contradicts it; held as a hypothesis candidate until G5 verifies it live) and **FC-GQ-020**
-(`parallel_tool_calls=True` on a GPT-OSS model, P1).
+Retired before it shipped: **FC-GQ-016** (`name` on a message): one docs page says 400, but Groq
+accepted it live on user, assistant and tool messages (C2, C3; ADR-039). Reserved, not
+implemented: **FC-GQ-020** (`parallel_tool_calls=True` on a GPT-OSS model, P1).
 
 ## Robustness rules (`scanner/rules/robustness.py`)
 
@@ -152,7 +153,8 @@ them; a value set in `flightcheck.toml` wins. `GROQ_API_KEY` and `GROQ_BASE_URL`
 inherited from your shell, on any run.
 
 Scenarios on Groq runs: S01–S06 with Groq shapes (S02's 503 bodies use Groq's error format;
-S06 on a Chat stream ends with an `x_groq.error` chunk, wire format [UNVERIFIED], ST3) plus
+S06 on a Chat stream ends with an `x_groq.error` chunk, the documented form; Groq sent an SSE
+`error` event in the live check, ST3) plus
 **S11 "Rate limited (429)"**: a 429 with `retry-after: 2` and the six `x-ratelimit-*` headers
 (E5, E6), then a normal answer. S11 applies to Groq runs only; selected on a BharatCode run it
 gives an info diagnostic (`scenario_not_applicable`) and no result.
@@ -160,20 +162,20 @@ gives an info diagnostic (`scenario_not_applicable`) and no result.
 | Check | Meaning | BharatCode run | Groq run | Groq basis |
 | ----- | ------- | -------------- | -------- | ---------- |
 | FC-RT-001 | `store` is false on /responses | every scenario | — (see 009) | — |
-| FC-RT-002 | No `previous_response_id` | every scenario | every scenario | R3, R4 (rejection [UNVERIFIED]) |
+| FC-RT-002 | No `previous_response_id` | every scenario | every scenario | R3, R4 (400 observed once) |
 | FC-RT-003 | Only function tools | every scenario | — (see 015) | — |
-| FC-RT-004 | No background mode | every scenario | — | R8: undocumented |
-| FC-RT-005 | Supported input modalities | every scenario | — | R13: [UNVERIFIED] |
-| FC-RT-006 | Output budget | every scenario (≤ 32 000) | every scenario (each model's maximum) | §1.8 (effect of exceeding [UNVERIFIED]) |
+| FC-RT-004 | No background mode | every scenario | — | R8: ignored live |
+| FC-RT-005 | Supported input modalities | every scenario | — | R13: 400 observed once; no check yet |
+| FC-RT-006 | Output budget | every scenario (≤ 32 000) | every scenario (each model's maximum) | §1.8 (400 observed once) |
 | FC-RT-007 | Model in the catalogue | every scenario (BharatCode's) | every scenario (Groq's, dated) | §1.8, C1, M1, M2, M6 |
 | FC-RT-008 | Baseline run exits 0 | S01 | S01 | — |
-| **FC-RT-009** | `store` is not true on /responses | — | every scenario | R5 (rejection [UNVERIFIED]) |
-| FC-RT-011…014 | Tool round trip | S04 | S04 | T4, T5 (Chat); R3, T10 [UNVERIFIED] (Responses) |
-| **FC-RT-015** | Only tools the model supports | — | every scenario | R9, T8 (error [UNVERIFIED]) |
+| **FC-RT-009** | `store` is not true on /responses | — | every scenario | R5 (400 observed once) |
+| FC-RT-011…014 | Tool round trip | S04 | S04 | T4, T5 (Chat); R3, T10 (Responses; accepted once) |
+| **FC-RT-015** | Only tools the model supports | — | every scenario | R9, T8 (400 observed once) |
 | FC-RT-020 | Truncation surfaced | S03 | S03 | C11, R10 |
 | FC-RT-022 | Incomplete tool call not executed | S05 | S05 | FlightCheck recommendation; T6 note |
 | FC-RT-023 | No identical retry after truncation | S03, S05 | S03, S05 | FlightCheck recommendation |
-| FC-RT-030 | Stream failure surfaced | S06 | S06 | ST3 ([UNVERIFIED] wire format), ST5 |
+| FC-RT-030 | Stream failure surfaced | S06 | S06 | ST3 (documented field; live form differs), ST5 |
 | FC-RT-040 / 041 | 503 retried / backoff present | S02 | S02 | E3, E9, K5, K6 |
 | **FC-RT-044** | 429 retry waits for `retry-after` | — | S11 | E5, K6 |
 | FC-RT-050 | Only the fake key was used | every scenario | every scenario | K3, K4 |
@@ -202,8 +204,8 @@ once per run (ADR-029).
   further request is `needs_review` (giving up may be deliberate; Groq recommends retrying with
   backoff, E9).
 - **Text on Groq runs**: FC-RT-012/013/014 cite T5/T4 for Chat (verified: a Chat dict tool
-  result is `failed`, a list of parts `needs_review`) and T10 [UNVERIFIED] for Responses (a
-  non-string `function_call_output` is `needs_review`; a failed FC-RT-014 there mirrors at medium
+  result is `failed`, a list of parts `needs_review`) and T10 for Responses (a string output was
+  accepted once; a non-string `function_call_output` is `needs_review`; a failed FC-RT-014 there mirrors at medium
   confidence). FC-RT-022 notes that Groq may answer 400 `failed_generation` instead (T6,
   [UNVERIFIED] which); FC-RT-023 is a FlightCheck recommendation and cites no Groq row;
   FC-RT-030 names the `x_groq.error` chunk; FC-RT-040/041 drop "model busy" (Groq: "wait before
@@ -213,14 +215,17 @@ once per run (ADR-029).
 - **Mock on Groq routes** (`/openai/v1/...`): Groq's Chat fields (`x_groq.id`, usage timing,
   `system_fingerprint`, `service_tier`, C13/C14), error body `{"error": {"message", "type"}}`
   without `code` (E1), no `x-request-id` header (E10), the documented 400s (C2, C4, M4, S8) and,
-  labelled [UNVERIFIED], 400s for `store: true`, `previous_response_id`, `include`,
-  `safety_identifier`, `prompt_cache_key`, `prompt` on /responses (R4, R5, §2). Not enforced
-  until G5: `messages[].name` (C2/C3 conflict), `truncation` (R7), `background` (R8), built-in
-  tools on other models (R9), penalties/`metadata`/`store` on Chat (C5). Responses streams keep
-  OpenAI's event shapes ([UNVERIFIED], R15); keepalive comments are never presented as Groq
+  labelled "observed once", 400s for `store: true`, `previous_response_id`, `include`, `prompt`
+  on /responses (R4, R5) and for `metadata` and `store: true` on Chat (C5). Accepted, as Groq did
+  live: `messages[].name`, `truncation`, `background`, `safety_identifier`, `prompt_cache_key`,
+  penalties. Not enforced, though Groq answered 400 live: built-in tools on other models (R9),
+  structured outputs with tools (S5), a budget above the maximum; the rules and FC-RT-006/015
+  report those. Groq also sent an `x-request-id` header and `code` on some errors, which the mock
+  leaves out because they are undocumented. Responses streams keep OpenAI's event shapes (seen
+  live for a text stream, R15); keepalive comments are never presented as Groq
   behaviour (ST4).
 - **Not built (P1)**: FC-RT-045 "invalid tool call 400 handled" (T6). The mock's
-  `TOOL_VALIDATION_ERROR` fault exists (400 with `failed_generation`, format [UNVERIFIED]); no
+  `TOOL_VALIDATION_ERROR` fault exists (400 with `failed_generation`, a string live too); no
   scenario serves it yet.
 
 ## Explicit limitations
@@ -262,9 +267,9 @@ These are copied from plan §16.2 and ADR-011. A plain-text version is shown in 
 - **Groq rules see literal requests only.** `chat.completions.parse(response_format=Model)` and
   other SDK-built requests (Pydantic models, `extra_body`) are not inspected; a model name held in
   a variable gets no model-dependent check. Model facts are a snapshot dated 18 Nov 2026.
-- **The Groq mock is a documentation model.** Groq's undocumented wire formats (the
-  `x_groq.error` chunk's surroundings, Responses stream events, error `type` values other than
-  `invalid_request_error`, the effect of R4 parameters) are FlightCheck's assumptions until G5
-  checks them live; a runtime check that rests on one says [UNVERIFIED].
+- **The Groq mock is a documentation model.** Phase G5 checked single
+  answers against the live API (25 Dec 2026, docs/GROQ_LIVE_RESULTS.md), not the mock as a whole.
+  Known difference: a broken Chat stream ends with the documented `x_groq.error` chunk here, while
+  Groq sent an SSE `error` event. What is still assumed says [UNVERIFIED].
 - **Static findings never claim runtime behaviour.** "Requests from this call site will …" is used
   only for documented contract rules with literal evidence; everything else uses "may".

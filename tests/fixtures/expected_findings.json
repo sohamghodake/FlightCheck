@@ -862,7 +862,7 @@
       {
         "rule_id": "FC-GQ-009",
         "line": 12,
-        "severity": "low",
+        "severity": "medium",
         "confidence": "medium",
         "kind": "static"
       }
@@ -907,7 +907,7 @@
       {
         "rule_id": "FC-GQ-011",
         "line": 12,
-        "severity": "medium",
+        "severity": "low",
         "confidence": "high",
         "kind": "static"
       }

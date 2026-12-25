@@ -1,4 +1,4 @@
-"""FC-GQ-009 bad: presence_penalty and metadata have no effect on Groq."""
+"""FC-GQ-009 bad: presence_penalty has no effect on Groq; metadata is rejected."""
 
 # INTENTIONALLY FLAWED FIXTURE: unsupported parameters are sent on purpose.
 import groq

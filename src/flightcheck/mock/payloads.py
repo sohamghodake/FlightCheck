@@ -453,7 +453,8 @@ def groq_request_id(seq: int) -> str:
 
 
 def groq_headers(headers: Headers) -> Headers:
-    """Headers for a Groq-route answer: no ``x-request-id`` (not documented, E10)."""
+    """Headers for a Groq-route answer: no ``x-request-id``: Groq sends one
+    (observed once) but does not document it (E10)."""
     return {k: v for k, v in headers.items() if k.lower() != "x-request-id"}
 
 
@@ -489,7 +490,8 @@ def groq_error_type_for(status: int) -> str:
 
 
 def groq_error_body(status: int, message: str, **extra: Any) -> dict[str, Any]:
-    """Groq's error body ``{"error": {"message", "type"}}`` (E1; no ``code`` is documented).
+    """Groq's error body ``{"error": {"message", "type"}}`` (E1; no ``code`` is documented;
+    Groq sends one on some errors, ADR-039).
     ``extra`` adds documented fields such as ``failed_generation`` (T6)."""
     return {"error": {"message": message, "type": groq_error_type_for(status), **extra}}
 
@@ -547,7 +549,7 @@ def groq_stream_failure(request_json: dict[str, Any], step: MockStep, seq: int) 
 def groq_tool_validation_error(request_json: dict[str, Any], step: MockStep, seq: int) -> Built:
     """``TOOL_VALIDATION_ERROR`` (P1): Groq's 400 for a generated tool call that failed
     validation, with ``error.failed_generation`` (T6). Groq says it carries the reason, the
-    ``tool_call_id`` and the attempted arguments; its exact format is [UNVERIFIED], so the mock
+    ``tool_call_id`` and the attempted arguments; live it was a string (ADR-039), so the mock
     sends a JSON string with those three parts."""
     parts = _tool_call_parts(request_json, step, seq)
     if parts is None:
@@ -573,7 +575,7 @@ def groq_tool_validation_error(request_json: dict[str, Any], step: MockStep, seq
 
 def groq_models_list() -> dict[str, Any]:
     """``GET /openai/v1/models``: the dated catalogue (§1.8). The field shape is OpenAI's and
-    [UNVERIFIED] for Groq (A6); ``owned_by`` is the mock's own value."""
+    Groq's live list has more fields (A6); ``owned_by`` is the mock's own value."""
     return {
         "object": "list",
         "data": [
@@ -877,7 +879,7 @@ def chat_stream(
     one ``x_groq.usage`` (ST2), plus a top-level ``usage`` when the request set
     ``stream_options.include_usage`` (ST2). ``STREAM_FAIL_AFTER`` sends the ``n`` content chunks,
     then a chunk with ``x_groq.error`` and no choices, then ends without ``[DONE]``: the field
-    is documented (ST3), the wire format around it is [UNVERIFIED].
+    is documented (ST3); in the live check Groq sent an SSE ``error`` event instead (ADR-039).
     """
     action = step.action
     kind = _STREAM_KIND.get(action, "text")

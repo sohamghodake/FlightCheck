@@ -7,14 +7,20 @@ differences are ``ai_suggestions`` and ``summary.ai_suggestions``: findings, che
 severities, metadata and every other count are untouched (ADR-019).
 
 Backends: ``none`` (deterministic remediation), ``fake`` (offline, labelled), ``bharatcode``
-(``POST /responses`` through the provider adapter, only after consent). Every failure ends in
-the deterministic fallback with a ``fallback_reason``; nothing here raises except a missing
-consent callback (:class:`ConsentRequiredError`, exit 2).
+(``POST /responses`` through the provider adapter, only after consent) and ``groq`` (G5,
+ADR-039: ``POST /chat/completions`` with strict JSON-schema output, only after consent). Every
+failure ends in the deterministic fallback with a ``fallback_reason``; nothing here raises
+except a missing consent callback (:class:`ConsentRequiredError`, exit 2).
+
+``llm = None`` keeps its Phase 8 meaning: ``bharatcode`` when its key is set, else ``none``.
+Groq is used only when chosen (``llm = "groq"``): ``GROQ_API_KEY`` is often exported for the
+checked application itself, so its presence alone never makes ``explain`` offer to send data.
 """
 
 from __future__ import annotations
 
 import difflib
+import json
 import re
 import time
 from collections.abc import Callable
@@ -36,18 +42,31 @@ from flightcheck.core.errors import (
     ProviderError,
 )
 from flightcheck.core.logging import get_logger
-from flightcheck.core.models import AI_LABEL, AIExplanation, AISuggestion, Report
+from flightcheck.core.models import AI_LABEL, AIExplanation, AIPatch, AISuggestion, Report
 from flightcheck.core.redact import redact, redact_obj
 from flightcheck.diagnostics.context import CheckCatalogue, Group, Selection, select
 from flightcheck.diagnostics.fake_llm import FAKE_MODEL, FakeLLM
-from flightcheck.diagnostics.prompt import build_input, build_request, preview_payload
+from flightcheck.diagnostics.prompt import (
+    build_groq_request,
+    build_input,
+    build_request,
+    contract_of,
+    preview_chat_payload,
+    preview_payload,
+)
 from flightcheck.diagnostics.sanitize import Sanitizer
 from flightcheck.diagnostics.schema import AIExplanationBatch
-from flightcheck.providers.base import FinishState, ProviderAdapter, ResponsesRequest
+from flightcheck.providers.base import ChatRequest, FinishState, ProviderAdapter, ResponsesRequest
 from flightcheck.providers.registry import build_adapter
 
-Backend = Literal["none", "fake", "bharatcode"]
+Backend = Literal["none", "fake", "bharatcode", "groq"]
+Target = Literal["bharatcode", "groq"]  # the provider whose requests are planned
 StructuredMode = Literal["json_schema", "prompt_only", "n/a"]
+LLMRequest = ResponsesRequest | ChatRequest
+
+NETWORK_BACKENDS = frozenset({"bharatcode", "groq"})
+TARGET_LABELS = {"bharatcode": "BharatCode", "groq": "Groq"}
+_TARGET_PATHS = {"bharatcode": "/responses", "groq": "/chat/completions"}
 
 INPUT_CAP_CHARS = 24_000  # [ASSUMPTION] per call (§19.7): context window not documented
 
@@ -104,6 +123,8 @@ _log = get_logger(__name__)
 __all__ = [
     "FALLBACK_REASONS",
     "INPUT_CAP_CHARS",
+    "NETWORK_BACKENDS",
+    "TARGET_LABELS",
     "CallPlan",
     "ConsentInfo",
     "DiagnosticService",
@@ -118,7 +139,7 @@ __all__ = [
 class ConsentInfo:
     """What the consent panel shows (§19.3)."""
 
-    destination: str  # full URL of POST /responses
+    destination: str  # full URL of the request (POST /responses or /chat/completions)
     host: str
     model: str
     context: str
@@ -128,12 +149,13 @@ class ConsentInfo:
     calls: int
     files: list[str]
     notes: list[str]
+    provider: str = "BharatCode"  # the provider the data goes to, for the panel's title
 
 
 @dataclass(frozen=True)
 class ExplainOptions:
     """Per-run options that are not configuration. ``consent`` is injected by the CLI and is
-    asked only before data would leave the process (backend ``bharatcode``)."""
+    asked only before data would leave the process (backend ``bharatcode`` or ``groq``)."""
 
     repo: Path = Path(".")
     dry_run: bool = False
@@ -144,11 +166,23 @@ class ExplainOptions:
 class CallPlan:
     groups: list[Group]
     input_text: str
-    request: ResponsesRequest
+    request: LLMRequest
+    contract: str = "bharatcode"  # the contract the excerpts come from (prompt.contract_of)
+    patch: bool = True  # Groq: a snippet is sent, so a patch may be proposed (ADR-039)
+
+    @property
+    def instructions(self) -> str:
+        if isinstance(self.request, ChatRequest):
+            return "".join(
+                str(m.get("content") or "")
+                for m in self.request.messages
+                if m.get("role") == "system"
+            )
+        return self.request.instructions or ""
 
     @property
     def characters(self) -> int:
-        return len(self.input_text) + len(self.request.instructions or "")
+        return len(self.input_text) + len(self.instructions)
 
 
 @dataclass
@@ -158,8 +192,9 @@ class ExplainPlan:
     selection: Selection
     calls: list[CallPlan]
     skipped: dict[str, str]  # rule_id -> call_limit | input_too_large
-    model: str  # the BharatCode model the requests name
+    model: str  # the model the requests name
     destination: str
+    target: Target = "bharatcode"  # whose requests these are (dry run, consent)
 
     @property
     def nothing_to_explain(self) -> bool:
@@ -172,7 +207,11 @@ class ExplainPlan:
 
     @property
     def needs_consent(self) -> bool:
-        return self.backend == "bharatcode" and self.reason is None and bool(self.calls)
+        return self.backend in NETWORK_BACKENDS and self.reason is None and bool(self.calls)
+
+    @property
+    def target_label(self) -> str:
+        return TARGET_LABELS[self.target]
 
     @property
     def host(self) -> str:
@@ -190,11 +229,12 @@ class ExplainPlan:
             calls=len(self.calls),
             files=self.selection.files,
             notes=list(self.selection.notes),
+            provider=self.target_label,
         )
 
     def payloads(self) -> list[dict[str, Any]]:
-        """The exact JSON bodies that ``--llm bharatcode`` would send (redacted again)."""
-        return [redact_obj(preview_payload(call.request)) for call in self.calls]
+        """The exact JSON bodies that ``--llm <target>`` would send (redacted again)."""
+        return [redact_obj(_preview(call.request)) for call in self.calls]
 
 
 @dataclass
@@ -221,7 +261,7 @@ class _Outcome:
 class _CallContext:
     backend: Backend
     level: str
-    call: Callable[[ResponsesRequest], _Answer]
+    call: Callable[[LLMRequest], _Answer]
     model: str | None
 
 
@@ -231,6 +271,36 @@ def strip_code_fences(text: str) -> str:
     stripped = text.strip()
     match = _FENCE.match(stripped)
     return match.group(1).strip() if match else stripped
+
+
+def _parse_batch(text: str, *, fit: bool) -> AIExplanationBatch:
+    """Parse an answer strictly. ``fit`` (Groq, ADR-039): when the only thing wrong is length,
+    make it fit instead of refusing it, because Groq does not enforce ``maxItems`` (S2)."""
+    body = strip_code_fences(text)
+    try:
+        return AIExplanationBatch.model_validate_json(body)
+    except ValidationError as exc:
+        if not fit or any(e["type"] not in ("string_too_long", "too_long") for e in exc.errors()):
+            raise
+    # Redact first: cutting a text could otherwise leave part of a secret unrecognised.
+    data = redact_obj(json.loads(body))
+    for item in data["explanations"]:
+        _fit_lengths(item)
+    return AIExplanationBatch.model_validate(data)
+
+
+def _fit_lengths(item: dict[str, Any]) -> None:
+    """Surplus list entries join the last allowed one, so no step or caveat is lost; a text
+    over its limit is cut and ends with an ellipsis."""
+    for name, field in AIExplanation.model_fields.items():
+        limit = next((m.max_length for m in field.metadata if hasattr(m, "max_length")), None)
+        value = item.get(name)
+        if limit is None or value is None or len(value) <= limit:
+            continue
+        if isinstance(value, str):
+            item[name] = value[: limit - 1].rstrip() + "…"
+        else:
+            item[name] = [*value[: limit - 1], " ".join(value[limit - 1 :])]
 
 
 def unified_diff(path: str, original: str, proposed: str) -> str:
@@ -269,22 +339,44 @@ class DiagnosticService:
         self._input_cap = input_cap
 
     @property
+    def target(self) -> Target:
+        """``groq`` when ``llm = "groq"``; otherwise ``bharatcode``, whose requests the dry
+        run shows for every other backend (ADR-031 item 11)."""
+        return "groq" if self.config.explain.llm == "groq" else "bharatcode"
+
+    @property
     def provider(self) -> ProviderConfig:
-        return self.config.providers[self.config.explain.provider]
+        """The provider configuration for :attr:`target`. BharatCode: ``explain.provider``
+        (unchanged). Groq: ``explain.provider`` when it is of kind ``groq``, else the built-in
+        ``groq`` profile."""
+        configured = self.config.providers[self.config.explain.provider]
+        if self.target == "bharatcode" or configured.kind == "groq":
+            return configured
+        groq = self.config.providers.get("groq")
+        if groq is None or groq.kind != "groq":
+            raise ConfigError(
+                "explain --llm groq needs a provider of kind 'groq'.",
+                hint="Keep the built-in [providers.groq] or set explain.provider to one.",
+            )
+        return groq
+
+    @staticmethod
+    def _has_key(provider: ProviderConfig) -> bool:
+        return provider.api_key is not None and bool(provider.api_key.get_secret_value().strip())
 
     # --- Planning (no network) --------------------------------------------------------------
 
     def _backend(self) -> tuple[Backend, str | None]:
-        has_key = self.provider.api_key is not None and bool(
-            self.provider.api_key.get_secret_value().strip()
-        )
+        has_key = self._has_key(self.provider)
         llm = self.config.explain.llm
-        if llm is None:  # default: bharatcode when a key is set (§23.2)
+        if llm is None:  # default: bharatcode when its key is set (§23.2; ADR-039: not Groq)
             return ("bharatcode", None) if has_key else ("none", NO_KEY)
         if llm == "none":
             return "none", LLM_NONE
         if llm == "fake":
             return "fake", None
+        if llm == "groq":
+            return "groq", None if has_key else NO_KEY
         return "bharatcode", None if has_key else NO_KEY
 
     def prepare(self, report: Report, options: ExplainOptions) -> ExplainPlan:
@@ -308,19 +400,38 @@ class DiagnosticService:
             calls=calls,
             skipped=skipped,
             model=model,
-            destination=self.provider.base_url.rstrip("/") + "/responses",
+            destination=self.provider.base_url.rstrip("/") + _TARGET_PATHS[self.target],
+            target=self.target,
         )
 
     def _request(
-        self, input_text: str, model: str, *, structured: bool = True, budget: int | None = None
-    ) -> ResponsesRequest:
+        self,
+        input_text: str,
+        model: str,
+        *,
+        structured: bool = True,
+        budget: int | None = None,
+        contract: str = "bharatcode",
+        patch: bool = True,
+    ) -> LLMRequest:
         cfg = self.config.explain
+        if self.target == "groq":
+            return build_groq_request(
+                input_text,
+                model=model,
+                max_completion_tokens=budget or cfg.max_output_tokens,
+                minimal_reasoning=cfg.reasoning_none,
+                structured=structured,
+                contract=contract,
+                patch=patch,
+            )
         return build_request(
             input_text,
             model=model,
             max_output_tokens=budget or cfg.max_output_tokens,
             reasoning_none=cfg.reasoning_none,
             structured=structured,
+            contract=contract,
         )
 
     def _pack(
@@ -349,7 +460,10 @@ class DiagnosticService:
         calls = []
         for batch in batches[:max_calls]:
             text = build_input(batch, level, sanitizer)
-            calls.append(CallPlan(batch, text, self._request(text, model)))
+            contract = contract_of(batch)
+            patch = level == "snippets" and any(group.snippets_by_path() for group in batch)
+            request = self._request(text, model, contract=contract, patch=patch)
+            calls.append(CallPlan(batch, text, request, contract, patch))
         return calls, skipped
 
     # --- Explaining -------------------------------------------------------------------------
@@ -390,12 +504,12 @@ class DiagnosticService:
                     for g in plan.selection.groups
                 }
             else:
-                outcomes = self._run_bharatcode(plan)
-        else:  # bharatcode with nothing to send (every group skipped)
+                outcomes = self._run_provider(plan)
+        else:  # bharatcode or groq with nothing to send (every group skipped)
             outcomes = {}
         return self._assemble(report, plan, outcomes)
 
-    def _run_bharatcode(self, plan: ExplainPlan) -> dict[str, _Outcome]:
+    def _run_provider(self, plan: ExplainPlan) -> dict[str, _Outcome]:
         try:
             adapter = build_adapter(self.provider, transport=self._transport, sleep=self._sleep)
         except NetworkDisabledError:
@@ -414,7 +528,7 @@ class DiagnosticService:
             }
         with adapter:
             ctx = _CallContext(
-                "bharatcode", plan.selection.level, _adapter_call(adapter), plan.model
+                plan.backend, plan.selection.level, _adapter_call(adapter), plan.model
             )
             return self._run_calls(plan, ctx)
 
@@ -434,10 +548,13 @@ class DiagnosticService:
     def _run_call(
         self, call: CallPlan, plan: ExplainPlan, ctx: _CallContext
     ) -> dict[str, _Outcome]:
-        structured = ctx.backend == "bharatcode"
+        structured = ctx.backend in NETWORK_BACKENDS
         mode: StructuredMode = "json_schema" if structured else "n/a"
+        budget_field = "max_completion_tokens" if plan.target == "groq" else "max_output_tokens"
         budget = self.config.explain.max_output_tokens
         format_retry_done = budget_retry_done = False
+        # Groq only (ADR-039): one more try when an answer breaks the output schema.
+        invalid_retry_done = ctx.backend != "groq"
 
         def fail(reason: str, detail: str | None = None, **extra: Any) -> dict[str, _Outcome]:
             base = {"model": ctx.model, "structured_output": mode, **extra}
@@ -448,7 +565,12 @@ class DiagnosticService:
 
         while True:
             request = self._request(
-                call.input_text, plan.model, structured=structured, budget=budget
+                call.input_text,
+                plan.model,
+                structured=structured,
+                budget=budget,
+                contract=call.contract,
+                patch=call.patch,
             )
             started = self._clock()
             try:
@@ -458,7 +580,8 @@ class DiagnosticService:
                     error.kind is ErrorKind.UNSUPPORTED_CAPABILITY
                 )
                 if structured and format_refused and not format_retry_done:
-                    # text.format sub-schema is [UNVERIFIED] (P-07): retry once without it.
+                    # BharatCode: text.format sub-schema is [UNVERIFIED] (P-07). Groq: a
+                    # best-effort schema 400 (S4). Either way: retry once without the format.
                     structured, mode, format_retry_done = False, "prompt_only", True
                     continue
                 reason = _KIND_REASON.get(error.kind, PROVIDER_ERROR)
@@ -474,15 +597,18 @@ class DiagnosticService:
                     # Documented: raise the budget; never retry the same exhausted one.
                     budget, budget_retry_done = doubled, True
                     continue
-                return fail(TRUNCATED, f"output truncated at max_output_tokens={budget}", **meta)
+                return fail(TRUNCATED, f"output truncated at {budget_field}={budget}", **meta)
             if answer.finish_state is not FinishState.COMPLETE:
                 return fail(INVALID_OUTPUT, f"finish_state {answer.finish_state.value}", **meta)
             try:
-                batch = AIExplanationBatch.model_validate_json(strip_code_fences(answer.text))
+                batch = _parse_batch(answer.text, fit=ctx.backend == "groq")
             except ValidationError as exc:
+                if not invalid_retry_done:
+                    invalid_retry_done = True
+                    continue
                 return fail(
                     INVALID_OUTPUT,
-                    f"output is not a valid explanation batch ({exc.error_count()} error(s))",
+                    f"output is not a valid explanation batch ({_describe_invalid(exc)})",
                     **meta,
                 )
             results = validate_batch(batch, call.groups, ctx.level)
@@ -519,7 +645,7 @@ class DiagnosticService:
                 outcome = _Outcome(fallback_reason=reason)
             backend = plan.backend
             model = outcome.model
-            if model is None and backend == "bharatcode" and outcome.fallback_reason != NO_KEY:
+            if model is None and backend in NETWORK_BACKENDS and outcome.fallback_reason != NO_KEY:
                 model = plan.model
             if backend == "fake":
                 model = FAKE_MODEL
@@ -549,12 +675,43 @@ class DiagnosticService:
         return copy
 
 
-def _adapter_call(adapter: ProviderAdapter) -> Callable[[ResponsesRequest], _Answer]:
-    def call(request: ResponsesRequest) -> _Answer:
-        response = adapter.create_response(request)
+def _adapter_call(adapter: ProviderAdapter) -> Callable[[LLMRequest], _Answer]:
+    def call(request: LLMRequest) -> _Answer:
+        if isinstance(request, ChatRequest):
+            response = adapter.create_chat_completion(request)
+        else:
+            response = adapter.create_response(request)
         return _Answer(response.text, response.finish_state, response.request_id, response.model)
 
     return call
+
+
+_OUTPUT_FIELDS = frozenset(AIExplanationBatch.model_fields) | frozenset(
+    AIExplanation.model_fields
+) | frozenset(AIPatch.model_fields)  # fmt: skip
+
+
+def _describe_invalid(exc: ValidationError) -> str:
+    """Where and why an answer failed validation, e.g. ``explanations.0.summary:
+    string_too_long, length 712``. Never the model's own text: an unknown key is shown as
+    ``?`` and a value only as its length."""
+    parts = []
+    for error in exc.errors(include_url=False)[:3]:
+        where = ".".join(
+            str(key) if isinstance(key, int) or key in _OUTPUT_FIELDS else "?"
+            for key in error["loc"]
+        )
+        text = f"{where or 'answer'}: {error['type']}"
+        if error["type"] in ("string_too_long", "too_long", "json_invalid"):
+            text += f", length {len(error['input'])}"
+        parts.append(text)
+    return f"{exc.error_count()} error(s): " + "; ".join(parts)
+
+
+def _preview(request: LLMRequest) -> dict[str, Any]:
+    if isinstance(request, ChatRequest):
+        return preview_chat_payload(request)
+    return preview_payload(request)
 
 
 def validate_batch(

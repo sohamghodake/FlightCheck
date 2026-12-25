@@ -7,7 +7,8 @@ code and its actual HTTP traffic to find integration mistakes against BharatCode
 contract (for example `store:true` or `previous_response_id` on `/responses`, truncated output
 treated as complete, tool results without a matching `call_id`, or no handling for `503` busy
 responses). It reports evidence-backed findings, keeps "proven" separate from "suspected", and can
-explain findings with BharatCode's own model only when you explicitly opt in.
+explain findings with a BharatCode or Groq model (`explain --llm bharatcode|groq`) only when you
+explicitly opt in.
 
 Built for the BharatCode Build League (Round 1), direction: Coding & developer tools.
 

@@ -375,7 +375,11 @@ class BharatCodeAdapter(ProviderAdapter):
             text = ""
         finally:
             response.close()
-        raise error_from_response(response.status_code, response.headers, text, provider=self.name)
+        raise self._error_for(response.status_code, response.headers, text)
+
+    def _error_for(self, status: int, headers: httpx2.Headers, body_text: str) -> ProviderError:
+        """The :class:`ProviderError` for a non-2xx answer (a hook for subclasses)."""
+        return error_from_response(status, headers, body_text, provider=self.name)
 
     def _request_json(
         self,

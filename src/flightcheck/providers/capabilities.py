@@ -125,7 +125,7 @@ GROQ_SOURCES = {
     "resp": _GROQ_DOCS + "responses-api",
     "so": _GROQ_DOCS + "structured-outputs",
     "tools": _GROQ_DOCS + "tool-use/overview",
-    "unverified": "docs/GROQ_CONTRACT.md#2-not-documented-or-contradicted--g5-verifies-live",
+    "unverified": "docs/GROQ_CONTRACT.md#2-not-documented-or-contradicted--checked-live-in-g5",
 }
 
 # (level, contract source key, note). Contract row IDs are given in each note.
@@ -133,7 +133,7 @@ _GROQ_FACTS: dict[Capability, tuple[SupportLevel, str, str]] = {
     Capability.LIST_MODELS: (
         _S,
         "models",
-        "GET /models lists all active models (A5, A6); the field shape is not documented.",
+        "GET /models lists all active models (A5, A6) in OpenAI's list shape (observed once).",
     ),
     Capability.RESPONSES_API: (
         _S,
@@ -144,7 +144,8 @@ _GROQ_FACTS: dict[Capability, tuple[SupportLevel, str, str]] = {
     Capability.STREAM_RESPONSES: (
         _K,
         "unverified",
-        "stream is accepted on /responses, but Groq documents no event names or payloads (R15).",
+        "stream works on /responses, but Groq documents no event names or payloads; one live "
+        "stream used OpenAI's event names (R15).",
     ),
     Capability.STREAM_CHAT: (
         _S,
@@ -176,28 +177,37 @@ _GROQ_FACTS: dict[Capability, tuple[SupportLevel, str, str]] = {
     Capability.STORE_TRUE: (
         _U,
         "api",
-        "store accepts only false or null on /responses (R4, R5); the effect of true is "
-        "[UNVERIFIED].",
+        "store accepts only false or null on /responses (R4, R5); true was answered "
+        "with HTTP 400 (observed once).",
     ),
     Capability.PREVIOUS_RESPONSE_ID: (
         _U,
         "resp",
         "Not supported; the response field is always null; replay history in input (R3, R4, "
-        "R6). The effect of sending it is [UNVERIFIED].",
+        "R6). Sending it was answered with HTTP 400 (observed once).",
     ),
     Capability.BACKGROUND: (
         _K,
         "unverified",
-        "background is not a documented request field (R8).",
+        "background is not a documented request field; Groq ignored background: true (R8, observed "
+        "once).",
     ),
     Capability.IMAGE_INPUT: (
         _S,
         "resp",
         "Model-dependent: image input on vision-capable models (R2).",
     ),
-    Capability.AUDIO_INPUT: (_K, "unverified", "Not documented for /responses (R13)."),
+    Capability.AUDIO_INPUT: (
+        _K,
+        "unverified",
+        "Not documented for /responses; an input_audio part got HTTP 400 (R13, observed once).",
+    ),
     Capability.VIDEO_INPUT: (_K, "unverified", "Not documented for /responses (R13)."),
-    Capability.FILE_INPUT: (_K, "unverified", "Not documented for /responses (R13)."),
+    Capability.FILE_INPUT: (
+        _K,
+        "unverified",
+        "Not documented for /responses; an input_file part got HTTP 400 (R13, observed once).",
+    ),
     Capability.REASONING_EFFORT_NONE: (
         _S,
         "api",

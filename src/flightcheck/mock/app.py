@@ -7,7 +7,7 @@ One app serves two route families on the same port (ADR-038): BharatCode's under
 OpenAI-SDK app with base URL ``<mock>/openai/v1`` and a groq-SDK app with base URL ``<mock>``
 (the SDK adds ``/openai/v1``, contract K4) both reach the Groq routes. On Groq routes: Groq's
 error body without ``code`` (E1), no ``x-request-id`` header (E10), Groq's Chat body and stream
-fields (C13, ST2, ST3), the documented Groq 400s (C2, C4, M4, S8) and, labelled [UNVERIFIED],
+fields (C13, ST2, ST3), the documented Groq 400s (C2, C4, M4, S8) and, labelled as observed once,
 400s for what Groq lists as unsupported without stating the effect (R4, R5); see
 ``core.contract``. Groq-route exchanges record ``response_summary["provider"] = "groq"`` and
 ``received_ms`` (arrival time, for FC-RT-044).
@@ -43,6 +43,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from flightcheck.core.config import GROQ_LIVE_DATE
 from flightcheck.core.contract import (
     Violation,
     groq_chat_contract_violations,
@@ -131,8 +132,8 @@ def _groq_violation_message(violation: Violation) -> str:
     if violation.status_documented:
         return violation.message
     return (
-        f"{violation.message} FlightCheck mock: Groq lists this as not supported but does not "
-        "say whether it is rejected; this 400 is [UNVERIFIED]."
+        f"{violation.message} FlightCheck mock: Groq lists this as not supported without naming "
+        f"a status; it answered HTTP 400 on {GROQ_LIVE_DATE} (observed once)."
     )
 
 
@@ -323,7 +324,7 @@ class _MockService:
                 ex.step_id = "contract"
                 ex.summary["violations"] = [v.field for v in violations]
                 if not violations[0].status_documented:
-                    ex.summary["status_unverified"] = True
+                    ex.summary["status_observed_once"] = True
                 return _error(400, _groq_violation_message(violations[0]), violations[0].code, groq)
         elif ex.endpoint is Endpoint.RESPONSES:
             violations = responses_contract_violations(parsed)

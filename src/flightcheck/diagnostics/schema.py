@@ -27,6 +27,7 @@ __all__ = [
     "AIPatch",
     "AISuggestion",
     "explanation_json_schema",
+    "response_format",
     "text_format",
 ]
 
@@ -71,4 +72,24 @@ def text_format() -> dict[str, Any]:
         "name": SCHEMA_NAME,
         "schema": explanation_json_schema(),
         "strict": True,
+    }
+
+
+def response_format(*, patch: bool = True) -> dict[str, Any]:
+    """The Chat ``response_format`` sent to Groq (contract §3, S1–S3): strict JSON-schema output;
+    the schema lists every property as required and sets ``additionalProperties: false`` (S2).
+    ``patch=False`` leaves the ``patch`` property out: without a snippet every patch is
+    rejected (§19.6), and Groq proposed one when the schema offered it (live, ADR-039)."""
+    schema = explanation_json_schema()
+    if not patch:
+        item = schema["properties"]["explanations"]["items"]
+        del item["properties"]["patch"]
+        item["required"].remove("patch")
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": SCHEMA_NAME,
+            "strict": True,
+            "schema": schema,
+        },
     }

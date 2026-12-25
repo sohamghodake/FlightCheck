@@ -65,6 +65,9 @@ UNSUPPORTED_INPUT_TYPES = frozenset({"input_audio", "input_file"})
 FILE_INPUT_KEYS = ("file_id", "file_data")
 
 # Documented Groq defaults and facts (docs/GROQ_CONTRACT.md, read 18 Nov 2026; ADR-035/036).
+# The one live check of the contract (scripts/groq_probe.py, docs/GROQ_LIVE_RESULTS.md): messages
+# that rest on it say "observed once" and carry this date (ADR-039).
+GROQ_LIVE_DATE = "25 Dec 2026"
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"  # contract A1 (OpenAI-compatible base URL)
 GROQ_HOST = "api.groq.com"
 GROQ_API_KEY_ENV = "GROQ_API_KEY"  # contract A3
@@ -292,7 +295,7 @@ def _default_providers() -> dict[str, ProviderConfig]:
         ),
         # Groq (ADR-036): contract §3 defaults. Timeouts follow the groq SDK's 60 s read
         # default rather than BharatCode's queue-sized 300 s; retries wait 1 s, then double
-        # (capped at 30 s). No adapter uses this profile until G5.
+        # (capped at 30 s). Used by GroqAdapter (G5).
         "groq": ProviderConfig(
             name="groq",
             kind="groq",
@@ -300,7 +303,20 @@ def _default_providers() -> dict[str, ProviderConfig]:
             api_key_env=GROQ_API_KEY_ENV,
             default_model=GROQ_DEFAULT_MODEL,
             timeout=TimeoutConfig(read_s=60.0),
-            retry=RetryPolicy(base_delay_s=1.0, max_delay_s=30.0),
+            # §3 (ADR-039): 429, 500, 502, 503 and connection failures are retried. The
+            # adapter marks only those statuses retryable, so other 5xx (SERVER) are not.
+            retry=RetryPolicy(
+                base_delay_s=1.0,
+                max_delay_s=30.0,
+                retry_on=frozenset(
+                    {
+                        ErrorKind.BUSY,
+                        ErrorKind.RATE_LIMITED,
+                        ErrorKind.SERVER,
+                        ErrorKind.CONNECTION,
+                    }
+                ),
+            ),
         ),
     }
 
@@ -384,14 +400,18 @@ class TestConfig(_Config):
 
 
 class ExplainConfig(_Config):
-    llm: Literal["none", "fake", "bharatcode"] | None = None  # None: bharatcode if key set
+    # None: bharatcode if its key is set, else none. Groq is never chosen by a key alone; it
+    # needs llm = "groq" (--llm groq, FLIGHTCHECK_LLM=groq). ADR-039.
+    llm: Literal["none", "fake", "bharatcode", "groq"] | None = None
     provider: str = "bharatcode"
     model: str | None = None  # None: the provider's default_model
     context: Literal["metadata", "snippets"] = "metadata"
     max_groups: int = Field(default=5, ge=1)
     max_calls: int = Field(default=3, ge=1)
     max_output_tokens: int = Field(default=4000, ge=1, le=MAX_OUTPUT_TOKENS_CAP)
-    reasoning_none: bool = True  # send reasoning: {"effort": "none"}
+    # Minimal reasoning: BharatCode reasoning: {"effort": "none"}; Groq reasoning_effort "low"
+    # with include_reasoning false where the catalogue documents "low" (§3, M4, M5; ADR-039).
+    reasoning_none: bool = True
 
 
 class FlightCheckConfig(_Config):

@@ -142,7 +142,8 @@
           "enum": [
             "none",
             "fake",
-            "bharatcode"
+            "bharatcode",
+            "groq"
           ],
           "title": "Backend",
           "type": "string"

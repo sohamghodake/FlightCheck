@@ -57,5 +57,5 @@ testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = [
   "slow: slow tests (subprocess, server threads)",
-  "live: tests that call the real BharatCode API; require BHARATCODE_API_KEY",
+  "live: tests that call the real Groq API; need FLIGHTCHECK_LIVE=1 and GROQ_API_KEY",
 ]

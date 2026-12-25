@@ -11,7 +11,14 @@
    redacted request body of a check's traffic evidence (≤ 2 000 characters per check).
 
 A ``needs_review`` check carries no title or remediation, and diagnostics may not import the
-runtime's check catalogue: the orchestrator injects ``{check_id: (title, remediation)}``.
+runtime's check catalogue: the orchestrator injects ``{check_id: (title, remediation)}`` (for
+the run's provider since G5).
+
+Each group also records the provider contract it is checked against (``Group.contract``,
+ADR-039): ``groq`` for ``FC-GQ-*`` rules, for findings on call sites classified ``groq``, and
+for other instances (checks, provider-neutral findings without a provider) when the report
+itself is a Groq one (:func:`checked_provider`); ``bharatcode`` otherwise. It picks the contract
+excerpts and is never sent as a field of its own.
 """
 
 from __future__ import annotations
@@ -35,6 +42,7 @@ from flightcheck.core.paths import resolve_inside
 from flightcheck.diagnostics.sanitize import Sanitizer
 
 ContextLevel = Literal["metadata", "snippets"]
+Contract = Literal["bharatcode", "groq"]
 
 INSTANCES_PER_GROUP = 3
 SNIPPET_RADIUS = 8
@@ -48,11 +56,13 @@ CheckCatalogue = Mapping[str, tuple[str, str]]  # check_id -> (title, remediatio
 
 __all__ = [
     "INSTANCES_PER_GROUP",
+    "Contract",
     "CheckCatalogue",
     "ContextLevel",
     "Group",
     "Instance",
     "Selection",
+    "checked_provider",
     "select",
 ]
 
@@ -108,6 +118,7 @@ class Group:
     remediation: str
     total: int  # instances in the report (only the first 3 are sent)
     instances: list[Instance] = field(default_factory=list)
+    contract: Contract = "bharatcode"  # which provider contract the excerpts come from
 
     @property
     def instance_ids(self) -> list[str]:
@@ -148,6 +159,25 @@ class Selection:
     def files(self) -> list[str]:
         """Repo-relative files whose lines are included (snippets level only)."""
         return sorted({i.path for g in self.groups for i in g.instances if i.path and i.snippet})
+
+
+def checked_provider(report: Report) -> Contract:
+    """``groq`` when the report checks Groq as a whole: a ``test`` run on the Groq mock
+    (``metadata.options.mock_provider``, ADR-038) or a ``scan --provider groq``; otherwise
+    ``bharatcode`` (every report before G4)."""
+    options = report.metadata.options
+    if options.get("mock_provider") == "groq" or options.get("provider") == "groq":
+        return "groq"
+    return "bharatcode"
+
+
+def _contract_for(group: Group, report_provider: Contract) -> Contract:
+    if group.rule_id.startswith("FC-GQ-"):
+        return "groq"
+    providers = {instance.provider for instance in group.instances if instance.provider}
+    if providers:
+        return "groq" if "groq" in providers else "bharatcode"
+    return report_provider
 
 
 def _cap(sanitizer: Sanitizer, value: str | None, limit: int) -> str | None:
@@ -280,6 +310,9 @@ def select(
         if finding.check_ref and finding.check_ref in checks_by_id:
             checks_by_instance.setdefault(finding.id, checks_by_id[finding.check_ref])
 
+    report_provider = checked_provider(report)
+    for group in groups.values():
+        group.contract = _contract_for(group, report_provider)
     ordered = sorted(groups.values(), key=lambda g: (-g.severity.rank, -g.total, g.rule_id))
     kept = ordered[:max_groups]
     selection = Selection(level=level, groups=kept, dropped_groups=len(ordered) - len(kept))

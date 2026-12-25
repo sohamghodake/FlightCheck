@@ -28,7 +28,9 @@ __all__ = [
     "EOF_REASON",
     "SSEMessage",
     "SSEProtocolError",
+    "GROQ_ERROR_REASON",
     "chat_events",
+    "groq_chat_events",
     "iter_sse_lines",
     "parse_sse",
     "responses_events",
@@ -38,6 +40,7 @@ EOF_REASON = "eof_without_terminal_event"
 DONE_WITHOUT_FINISH_REASON = "done_without_finish_reason"
 UNRECOGNISED_FINISH_REASON = "unrecognised_finish_reason"
 ERROR_CHUNK_REASON = "error_chunk"
+GROQ_ERROR_REASON = "x_groq_error"
 _LINE_END = re.compile(r"\r\n|\r|\n")
 
 
@@ -240,3 +243,50 @@ def chat_events(messages: Iterable[SSEMessage]) -> Iterator[StreamEvent]:
         if not emitted:
             yield StreamEvent(kind="unknown", raw_event=raw_event, data=chunk)
     yield _synthetic_failed(EOF_REASON)
+
+
+# --- Groq Chat Completions ------------------------------------------------------------------
+
+
+def _groq_error_chunk(message: SSEMessage) -> dict[str, Any] | None:
+    """The chunk when it carries ``x_groq.error`` (GROQ_CONTRACT.md ST3), else ``None``.
+    Comments, ``[DONE]`` and data that is not a JSON object are left to :func:`chat_events`."""
+    if message.is_comment or message.data.strip() == "[DONE]":
+        return None
+    try:
+        chunk = json.loads(message.data)
+    except ValueError:
+        return None
+    if not isinstance(chunk, dict):
+        return None
+    x_groq = chunk.get("x_groq")
+    if isinstance(x_groq, dict) and x_groq.get("error") not in (None, ""):
+        return chunk
+    return None
+
+
+def groq_chat_events(messages: Iterable[SSEMessage]) -> Iterator[StreamEvent]:
+    """:func:`chat_events` plus Groq's mid-stream error field: a chunk carrying
+    ``x_groq.error`` ("an error string indicating why a stream was stopped early", ST3) is
+    yielded as a ``failed`` event (``data["reason"] == "x_groq_error"``) and ends the stream,
+    whatever else the chunk holds. Everything before it is mapped exactly as by
+    :func:`chat_events`."""
+    found: list[dict[str, Any]] = []
+
+    def until_error() -> Iterator[SSEMessage]:
+        for message in messages:
+            chunk = _groq_error_chunk(message)
+            if chunk is not None:
+                found.append(chunk)
+                return
+            yield message
+
+    for event in chat_events(until_error()):
+        if found and event.kind == "failed" and event.data.get("reason") == EOF_REASON:
+            chunk = found[0]
+            raw_event = chunk.get("object") if isinstance(chunk.get("object"), str) else "chunk"
+            yield StreamEvent(
+                kind="failed", raw_event=raw_event, data={"reason": GROQ_ERROR_REASON, **chunk}
+            )
+            return
+        yield event

@@ -163,6 +163,29 @@ def test_schema_violations_are_invalid_output(app, override):
     assert s.explanation is None and s.fallback_reason == "invalid_output"
 
 
+@pytest.mark.parametrize(
+    ("override", "reason"),
+    [
+        ({"summary": "x" * 601}, "explanations.0.summary: string_too_long, length 601"),
+        ({"fix_steps": ["a"] * 7}, "explanations.0.fix_steps: too_long, length 7"),
+        ({"model_stated_confidence": "zzz"}, "model_stated_confidence: literal_error"),
+        ({"zzz": 1}, "explanations.0.?: extra_forbidden"),
+    ],
+)
+def test_the_reason_names_the_field_but_never_the_answer(app, override, reason):
+    rep = report([finding("FC-BC-001", line=10)])
+    _, out = _run(app, batch_json(explanation("FC-BC-001", [_fid(rep)], **override)), rep=rep)
+    rejected = out.ai_suggestions[0].rejected_reason or ""
+    assert "1 error(s): " in rejected and reason in rejected
+    assert "zzz" not in rejected and "xx" not in rejected
+
+
+def test_the_reason_for_broken_json_shows_only_its_length(app):
+    _, out = _run(app, "zzz not json")
+    reason = out.ai_suggestions[0].rejected_reason or ""
+    assert "answer: json_invalid, length 12" in reason and "zzz" not in reason
+
+
 def test_secrets_in_ai_output_are_redacted(app):
     rep = report([finding("FC-BC-001", line=10)])
     leaked = "bc_live_" + "abcdefghijklmnop"
