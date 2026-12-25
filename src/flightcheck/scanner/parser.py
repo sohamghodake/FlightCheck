@@ -119,6 +119,9 @@ class CallSite:
     # literal, e.g. ``tools=TOOLS`` with ``TOOLS = [...]``: parameter -> that literal's value.
     # ``kwargs``/``params`` still hold ``Unknown`` for these names.
     one_hop: dict[str, Any] = field(default_factory=dict)
+    # The same for a bare name bound one hop to a string constant, e.g. ``model=MODEL`` with
+    # ``MODEL = "..."``: parameter -> that string (ADR-041).
+    one_hop_str: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -360,6 +363,8 @@ class _IndexVisitor(ast.NodeVisitor):
         # id(Call node) of function decorators, e.g. FastAPI's ``@app.post("/responses")``: a
         # route registration, never an outgoing request (ADR-032).
         self.decorator_calls: set[int] = set()
+        # Names some function declares ``global``/``nonlocal``: their value may change anywhere.
+        self.rebindable: set[str] = set()
         self.active_loops: list[StreamLoop] = []
         self.index.module_facts = FunctionFacts(
             qualname=MODULE_SCOPE,
@@ -457,6 +462,12 @@ class _IndexVisitor(ast.NodeVisitor):
     def _one_hop(self, name_node: ast.AST) -> Any:
         if isinstance(name_node, ast.Name):
             return self._resolve_container(name_node.id)
+        return None
+
+    def _one_hop_str(self, node: ast.AST) -> str | None:
+        """The string constant a bare name is bound to, unless another function can rebind it."""
+        if isinstance(node, ast.Name) and node.id not in self.rebindable:
+            return self._resolve_str(node.id)
         return None
 
     def _env_name_of(self, node: ast.AST) -> str | None:
@@ -1008,21 +1019,28 @@ class _IndexVisitor(ast.NodeVisitor):
         kwargs, star = self._kwargs(node)
         params = kwargs
         one_hop: dict[str, Any] = {}
-        for kw in node.keywords:
-            resolved = self._one_hop(kw.value) if kw.arg is not None else None
-            if resolved is not None:
-                one_hop[kw.arg] = resolved
+        one_hop_str: dict[str, str] = {}
+
+        def follow(name: str, value: ast.AST) -> None:
+            literal = self._one_hop(value)
+            if literal is not None:
+                one_hop[name] = literal
+            text = self._one_hop_str(value)
+            if text is not None:
+                one_hop_str[name] = text
+
+        if kind != "http.post":
+            for kw in node.keywords:
+                if kw.arg is not None:
+                    follow(kw.arg, kw.value)
         if kind == "http.post":
             params = {}
-            one_hop = {}
             json_node = next((kw.value for kw in node.keywords if kw.arg == "json"), None)
             if isinstance(json_node, ast.Dict):
                 for key, value in zip(json_node.keys, json_node.values, strict=True):
                     if isinstance(key, ast.Constant) and isinstance(key.value, str):
                         params[key.value] = literal_value(value, self.source)
-                        resolved = self._one_hop(value)
-                        if resolved is not None:
-                            one_hop[key.value] = resolved
+                        follow(key.value, value)
                     elif key is None:
                         star = True
             elif json_node is not None:
@@ -1059,6 +1077,7 @@ class _IndexVisitor(ast.NodeVisitor):
             decorators=list(fn.facts.decorators) if fn and fn.facts else [],
             is_async_function=bool(fn and fn.facts and fn.facts.is_async),
             one_hop=one_hop,
+            one_hop_str=one_hop_str,
         )
         self.index.call_sites.append(call)
         self.call_nodes[id(node)] = call
@@ -1149,6 +1168,9 @@ def parse_source(source: str, path: str) -> FileIndex:
         reason = exc.msg if isinstance(exc, SyntaxError) else type(exc).__name__
         return _failed(path, "parse_error", f"Could not parse{detail}: {reason}.")
     visitor = _IndexVisitor(path, source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global | ast.Nonlocal):
+            visitor.rebindable.update(node.names)
     try:
         visitor.visit(tree)
         visitor.resolve()

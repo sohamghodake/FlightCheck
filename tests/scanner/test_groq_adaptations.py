@@ -15,6 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from flightcheck.cli.app import app
+from flightcheck.cli.render import FailOn, exceeds_fail_on
 from flightcheck.core.config import FlightCheckConfig
 from flightcheck.core.models import Finding, Report, ScanRequest
 from flightcheck.diagnostics import service as service_module
@@ -272,3 +273,30 @@ def test_explain_fake_handles_groq_findings(tmp_path: Path, monkeypatch) -> None
     assert {f["rule_id"] for f in explained["findings"]} == {
         f.rule_id for f in read_report(report_path).findings
     }
+
+
+# --- FC-GEN-007 on names and calls (ADR-041) -------------------------------------------------
+
+TOOL_RESULT = (
+    "def tool(call, result):\n"
+    "    return {{'role': 'tool', 'tool_call_id': call.id, 'content': {}}}\n"
+)
+
+
+@pytest.mark.parametrize("value", ["result", "run_tool(call)"])
+def test_a_tool_result_that_may_be_a_string_is_only_a_low_note(tmp_path: Path, value: str) -> None:
+    """The usual style, where the tool function already returns a string, must not fail a scan."""
+    report = _scan(tmp_path, GROQ_HEAD + TOOL_RESULT.format(value))
+    found = _one(report, "FC-GEN-007")
+    assert (found.severity.value, found.confidence.value) == ("low", "low")
+    assert "cannot tell whether" in found.message
+    assert "already a string, nothing needs to change" in found.remediation
+    assert not exceeds_fail_on(report, FailOn.HIGH, include_hypotheses=False)
+    assert not exceeds_fail_on(report, FailOn.MEDIUM, include_hypotheses=False)
+
+
+def test_a_tool_result_that_is_a_dict_literal_still_fails_a_scan(tmp_path: Path) -> None:
+    report = _scan(tmp_path, GROQ_HEAD + TOOL_RESULT.format("{'ok': result}"))
+    found = _one(report, "FC-GEN-007")
+    assert (found.severity.value, found.confidence.value) == ("high", "high")
+    assert exceeds_fail_on(report, FailOn.HIGH, include_hypotheses=False)

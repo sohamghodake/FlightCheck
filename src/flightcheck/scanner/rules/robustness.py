@@ -427,6 +427,12 @@ GEN007 = _meta(
     'Send a string: `"output": json.dumps(result)` with the matching `call_id` (Chat: '
     '`"content": json.dumps(result)`).',
 )
+# A name or call may already hold a string (a tool function that returns json.dumps(...) is the
+# usual style), so this is a low-severity note, never a failed scan by default (ADR-041).
+GEN007_UNKNOWN_FIX = (
+    "Check what this value holds. If it is a dict or list, send `json.dumps(value)`. If it is "
+    "already a string, nothing needs to change."
+)
 
 
 def _string_rule(groq: bool, form: str) -> str:
@@ -462,7 +468,10 @@ def tool_output_not_string(index: RepoIndex, ctx: RuleContext) -> Iterator[Findi
                 yield ctx.finding_at(
                     GEN007,
                     item.location,
-                    f"The {kind} `{field}` is a name or call that may not be a string: {required}.",
+                    f"The {kind} `{field}` is a name or call, so FlightCheck cannot tell whether "
+                    f"it is a string: {required}.",
+                    severity=Severity.LOW,
                     confidence=Confidence.LOW,
+                    remediation=GEN007_UNKNOWN_FIX,
                     doc_url=doc,
                 )

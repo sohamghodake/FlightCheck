@@ -403,3 +403,88 @@ def test_raw_post_to_groq_chat_is_checked(tmp_path: Path) -> None:
 def test_report_json_round_trips_with_groq_findings(fixture_report: Report) -> None:
     data = json.loads(fixture_report.model_dump_json())
     assert Report.model_validate(data) == fixture_report
+
+
+# --- model names in constants (ADR-041) ------------------------------------------------------
+
+OLD = "mixtral-8x7b-32768"
+ASK = (
+    "def ask(messages):\n"
+    "    return client.chat.completions.create(model=MODEL, messages=messages{})\n"
+)
+
+
+def _with_constant(tmp_path: Path, source: str) -> list[Finding]:
+    report = _scan(tmp_path, GROQ + source)
+    return [f for f in report.findings if f.rule_id.startswith("FC-GQ-")]
+
+
+def test_a_decommissioned_model_in_a_constant_is_found(tmp_path: Path) -> None:
+    (found,) = _with_constant(tmp_path, f"MODEL = {OLD!r}\n" + ASK.format(""))
+    assert (found.rule_id, found.severity.value, found.confidence.value) == (
+        "FC-GQ-006",
+        "high",
+        "medium",
+    )
+    assert f"'{OLD}' (constant `MODEL`)" in found.message
+
+
+def test_a_literal_model_keeps_high_confidence_and_names_no_constant(tmp_path: Path) -> None:
+    (found,) = _chat(tmp_path, f"model={OLD!r}, messages=messages")
+    assert found.confidence.value == "high" and "constant" not in found.message
+
+
+@pytest.mark.parametrize(
+    ("model", "args", "rule_id", "confidence"),
+    [
+        ("openai/gpt-oss-20b", ", max_completion_tokens=70000", "FC-GQ-005", "medium"),
+        ("no-such-model", "", "FC-GQ-006", "medium"),
+        ("openai/gpt-oss-20b", ", reasoning_effort='none'", "FC-GQ-014", "medium"),
+        ("openai/gpt-oss-20b", ", reasoning_format='parsed'", "FC-GQ-014", "medium"),
+    ],
+)
+def test_other_model_rules_use_the_constant_too(
+    tmp_path: Path, model: str, args: str, rule_id: str, confidence: str
+) -> None:
+    (found,) = _with_constant(tmp_path, f"MODEL = {model!r}\n" + ASK.format(args))
+    assert (found.rule_id, found.confidence.value) == (rule_id, confidence)
+    assert "(constant `MODEL`)" in found.message
+
+
+def test_a_model_constant_in_a_raw_post_is_found(tmp_path: Path) -> None:
+    source = (
+        f"import httpx\nMODEL = {OLD!r}\n"
+        "httpx.post('https://api.groq.com/openai/v1/chat/completions',"
+        " json={'model': MODEL, 'messages': []}, timeout=9)\n"
+    )
+    found = [f for f in _scan(tmp_path, source).findings if f.rule_id.startswith("FC-GQ-")]
+    assert _ids(found) == ["FC-GQ-006"]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        f"import os\nMODEL = os.environ.get('GROQ_MODEL', {OLD!r})\n" + ASK.format(""),
+        f"MODEL = {OLD!r}\nMODEL = load()\n" + ASK.format(""),
+        f"MODEL = {OLD!r}\ndef ask(messages, MODEL):\n"
+        "    return client.chat.completions.create(model=MODEL, messages=messages)\n",
+        f"MODEL = {OLD!r}\ndef ask(messages, model=MODEL):\n"
+        "    return client.chat.completions.create(model=model, messages=messages)\n",
+        f"MODEL = {OLD!r}\n" + ASK.format("") + "def main(name):\n    global MODEL\n"
+        "    MODEL = name\n",
+        "from settings import MODEL\n" + ASK.format(""),
+        f"class S:\n    MODEL = {OLD!r}\n" + ASK.format("").replace("model=MODEL", "model=S.MODEL"),
+        "MODEL = 'openai/gpt-oss-20b'\n" + ASK.format(""),
+    ],
+    ids=["env", "rebound", "param", "default", "global", "import", "attribute", "good model"],
+)
+def test_a_model_that_is_not_a_plain_constant_gets_no_model_finding(
+    tmp_path: Path, source: str
+) -> None:
+    assert _with_constant(tmp_path, source) == []
+
+
+def test_a_groq_model_constant_does_not_make_an_openai_app_a_groq_app(tmp_path: Path) -> None:
+    source = f"from openai import OpenAI\nclient = OpenAI(timeout=9)\nMODEL = {OLD!r}\n"
+    report = _scan(tmp_path, source + ASK.format(""))
+    assert not [f for f in report.findings if f.rule_id.startswith("FC-GQ-")]

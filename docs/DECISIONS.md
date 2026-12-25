@@ -1474,3 +1474,33 @@ Format:
 - Consequences: One contract, one set of rules. No Groq finding, runtime result, severity or status
   changed (docs/handoffs/PHASE_G6.md lists the comparison). No rule reports a `hypothesis` any more;
   the kind and `--fail-on-hypotheses` stay, because removing them would break the schema and scripts.
+
+## ADR-041 — Uncertain tool results are a low note; model names are followed to a constant
+
+- Date: 2026-12-25 · Phase: after G6 · Status: accepted
+- Context: Scanning ordinary code after G6 showed two accuracy problems.
+  1. FC-GEN-007 reported `"content": function_response` with severity `high` and confidence `low`. The
+     value is usually already a string, because tool functions often return `json.dumps(...)`, yet the
+     scan exited 1. `--fail-on` looks at severity only, so the low confidence did not help. On the
+     source of the installed `openai` package 4 of its 5 high findings were of this kind.
+  2. `MODEL = "mixtral-8x7b-32768"` with `model=MODEL` gave no finding, although a constant is a common
+     place for a model name. ADR-037 allowed one hop for `tools` only.
+- Decision:
+  1. **FC-GEN-007 on a bare name or a call is `low`/`low`** (changes ADR-026 item 5). The message says
+     FlightCheck cannot tell whether the value is a string, and the advice says to change nothing if it
+     already is one, since a second `json.dumps` would be a new bug. Dict, list and other non-string
+     literals stay `high`/`high`. `flightcheck test` still proves the real case (FC-RT-013).
+     Rejected: dropping these findings (a dict from a helper is a real mistake worth a note), and
+     letting `--fail-on` ignore low confidence for every rule (it would change other rules' results).
+  2. **`model=NAME` is followed one hop to a string constant** with the lookup of ADR-011, in SDK calls
+     and in the `json=` dict of raw posts (`CallSite.one_hop_str`). It feeds the rules that need the
+     model: FC-GQ-003, 005, 006, 011 and 014. Severity is unchanged; `high` confidence becomes `medium`,
+     as for one-hop `tools`; the message names the constant. A name that any function in the file
+     declares `global` or `nonlocal` is not followed, because its value may change elsewhere.
+  3. **Provider detection does not use the constant.** A model ID alone never makes an app a Groq app
+     (ADR-037), so there is nothing to gain.
+- Not followed: parameters and their defaults, attributes, imports, environment variables and their
+  defaults. With `if`/`else` bindings the last one counts.
+- Consequences: One expected severity changed (`FC-GEN-007/bad_name_output.py`, high → low). The app
+  `groq_bad_builtin_tools`, whose flaw only `test` could show, now also gives FC-GQ-003 and an info
+  FC-GQ-006 in a scan. No other expected finding changed.

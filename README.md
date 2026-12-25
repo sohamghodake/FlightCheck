@@ -110,7 +110,8 @@ For `test`, a small `flightcheck.toml` says how to start your app:
 ## Limits
 
 - Python only. For apps that use another OpenAI-compatible API, only the general checks run.
-- It reads literal values. A model name kept in a variable or a config file gets no model check.
+- It reads literal values and simple constants. A model name from a config file, an environment variable
+  or `self.model` gets no model check.
 - It looks at one function at a time. If you check for a cut-off answer in a helper function,
   FlightCheck reports it as missing. This known false positive is kept as a test case.
 - The Groq contract is a snapshot of the documentation of 18 November 2026. Groq's models and limits
@@ -123,9 +124,9 @@ For `test`, a small `flightcheck.toml` says how to start your app:
 
 ## Tests and evaluation
 
-- 1,998 tests run offline on Python 3.11, 3.12 and 3.13. They include one that plants fake secrets
+- 2,019 tests run offline on Python 3.11, 3.12 and 3.13. They include one that plants fake secrets
   everywhere and checks that none reaches any output.
-- [The evaluation](docs/EVALUATION.md) finds 96 of 96 expected findings and matches 348 of 348 expected
+- [The evaluation](docs/EVALUATION.md) finds 99 of 99 expected findings and matches 348 of 348 expected
   runtime results, on 18 small apps and a set of rule examples.
 
 That 100 % is measured on FlightCheck's own examples, written together with the rules. It shows that

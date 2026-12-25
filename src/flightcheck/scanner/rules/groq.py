@@ -1,12 +1,13 @@
 """Groq contract rules FC-GQ-001…019 (docs/GROQ_CONTRACT.md §4.4, phase G3, ADR-037).
 
 Every rule cites a row of docs/GROQ_CONTRACT.md (read 18 Nov 2026) in its comment and message.
-Only literal values are inspected (``tools`` also one hop); ``Unknown`` values
+Only literal values are inspected (``tools`` and ``model`` also one hop); ``Unknown`` values
 never produce a contract violation, except that a parameter Groq documents as unsupported is
-flagged at lower confidence when its value is not a literal. An HTTP
-status is claimed only where the contract states it (rows C2, C4, M4, S8, T3) or the live check
-of ``GROQ_LIVE_DATE`` showed it, and then the message says "observed once" (ADR-039). Model
-facts come from ``core.config.GROQ_MODELS``, a snapshot dated ``GROQ_CATALOGUE_DATE``.
+flagged at lower confidence when its value is not a literal. A model taken from a constant lowers
+``high`` confidence to ``medium`` (ADR-041). An HTTP status is claimed only where the contract
+states it (rows C2, C4, M4, S8, T3) or the live check of ``GROQ_LIVE_DATE`` showed it, and then
+the message says "observed once" (ADR-039). Model facts come from ``core.config.GROQ_MODELS``, a
+snapshot dated ``GROQ_CATALOGUE_DATE``.
 
 Gating (ADR-037): these rules run on call sites (FC-GQ-015: client constructors) classified
 ``groq`` at any confidence, or everywhere with ``--provider groq``. A Groq model ID alone never
@@ -115,12 +116,28 @@ def _is_int(value: Any) -> bool:
 
 
 def _model(call: CallSite) -> str | None:
+    """The model ID: a literal, or the string constant ``model=NAME`` names (one hop, ADR-041)."""
     model = call.params.get("model")
-    return model if isinstance(model, str) else None
+    return model if isinstance(model, str) else call.one_hop_str.get("model")
+
+
+def _model_confidence(call: CallSite, confidence: Confidence = Confidence.HIGH) -> Confidence:
+    """``confidence``, at most ``medium`` when the model comes from a constant (like ``_tools``)."""
+    if "model" in call.one_hop_str and confidence is Confidence.HIGH:
+        return Confidence.MEDIUM
+    return confidence
+
+
+def _shown_model(call: CallSite, model: str) -> str:
+    """The model for a message, with the constant's name when it is not written at the call."""
+    value = call.params.get("model")
+    if "model" in call.one_hop_str and isinstance(value, Unknown):
+        return f"{_shown(model)} (constant `{value.source}`)"
+    return _shown(model)
 
 
 def _facts(call: CallSite) -> tuple[str, GroqModelFacts] | None:
-    """``(model, facts)`` for a literal model in the catalogue, else ``None``."""
+    """``(model, facts)`` for a known model in the catalogue, else ``None``."""
     model = _model(call)
     if model is None or model not in GROQ_MODELS:
         return None
@@ -279,14 +296,15 @@ def hosted_tools(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
         if facts is not None and facts.builtin_tools:
             continue
         names = ", ".join(_shown(t) for t in builtin)
+        shown = _shown_model(call, model)
         yield ctx.finding(
             GQ003,
             call,
-            f"Built-in tool {names} with model {_shown(model)}: Groq documents built-in tools "
+            f"Built-in tool {names} with model {shown}: Groq documents built-in tools "
             "only on openai/gpt-oss-20b and openai/gpt-oss-120b (contract R9, T8; models as "
             f"listed on {DATE}); not supported on this model. Groq answered browser_search on "
             f"qwen/qwen3.8-27b with HTTP 400 on {LIVE} (observed once).",
-            confidence=confidence,
+            confidence=_model_confidence(call, confidence),
         )
 
 
@@ -352,6 +370,7 @@ def output_budget(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
         if found is None or found[1].max_completion_tokens is None:
             continue
         model, facts = found
+        shown = _shown_model(call, model)
         limit = facts.max_completion_tokens
         names = (
             ("max_output_tokens",)
@@ -365,9 +384,10 @@ def output_budget(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
                     GQ005,
                     call,
                     f"{name}={value} exceeds the {limit:,} max completion tokens Groq lists "
-                    f"for {_shown(model)} (catalogue of {DATE}, contract §1.8). Groq answered a "
+                    f"for {shown} (catalogue of {DATE}, contract §1.8). Groq answered a "
                     f"Chat request above openai/gpt-oss-20b's limit with HTTP 400 on {LIVE} "
                     "(observed once).",
+                    confidence=_model_confidence(call),
                 )
 
 
@@ -390,7 +410,7 @@ def model_catalogue(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
         model = _model(call)
         if model is None:
             continue
-        shown = _shown(model)
+        shown = _shown_model(call, model)
         if model in GROQ_DECOMMISSIONED_MODELS:
             yield ctx.finding(
                 GQ006,
@@ -399,7 +419,7 @@ def model_catalogue(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
                 "requests to decommissioned model IDs return errors. Pick a replacement from "
                 f"the catalogue of {DATE}.",
                 severity=Severity.HIGH,
-                confidence=Confidence.HIGH,
+                confidence=_model_confidence(call),
                 doc_url=DOC_DEPRECATIONS,
             )
             continue
@@ -419,7 +439,7 @@ def model_catalogue(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
                 "down for free and developer tiers on 16 Aug 2026 (contract M2), so requests "
                 "on those plans fail.",
                 severity=Severity.LOW,
-                confidence=Confidence.HIGH,
+                confidence=_model_confidence(call),
                 doc_url=DOC_DEPRECATIONS,
             )
         elif facts.tier == "preview":
@@ -431,7 +451,7 @@ def model_catalogue(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
                 "preview models are for evaluation only and may be discontinued at short "
                 "notice (contract M1).",
                 severity=Severity.INFO,
-                confidence=Confidence.HIGH,
+                confidence=_model_confidence(call),
             )
 
 
@@ -612,23 +632,26 @@ def structured_output_support(index: RepoIndex, ctx: RuleContext) -> Iterator[Fi
         found = _facts(call)
         if found is not None:
             model, facts = found
+            shown = _shown_model(call, model)
             if not facts.json_schema:
                 yield ctx.finding(
                     GQ011,
                     call,
-                    f"json_schema output with model {_shown(model)}: Groq lists JSON schema "
+                    f"json_schema output with model {shown}: Groq lists JSON schema "
                     f"support only for the models in contract S3 (catalogue of {DATE}); other "
                     "models support JSON object mode only, and what happens otherwise is "
                     "[UNVERIFIED].",
+                    confidence=_model_confidence(call, GQ011.default_confidence),
                 )
             elif schema.get("strict") is True and not facts.strict_json_schema:
                 yield ctx.finding(
                     GQ011,
                     call,
-                    f"strict: true with model {_shown(model)}: Groq lists this model for "
+                    f"strict: true with model {shown}: Groq lists this model for "
                     f"best-effort JSON schema only, not strict mode (contract S3, catalogue of "
                     f"{DATE}). openai/gpt-oss-safeguard-20b accepted strict: true on {LIVE} "
                     "(observed once), which does not show that the schema is enforced.",
+                    confidence=_model_confidence(call, GQ011.default_confidence),
                 )
         modes = []
         seen = []
@@ -795,14 +818,16 @@ def reasoning_params(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
         effort = _effort(call)
         if found is not None and effort is not None:
             model, facts = found
+            shown = _shown_model(call, model)
             if facts.reasoning_efforts is not None and effort not in facts.reasoning_efforts:
                 allowed = ", ".join(sorted(facts.reasoning_efforts))
                 yield ctx.finding(
                     GQ014,
                     call,
-                    f"reasoning effort {_shown(effort)} with model {_shown(model)}: Groq "
+                    f"reasoning effort {_shown(effort)} with model {shown}: Groq "
                     f"documents {allowed} for this model (catalogue of {DATE}) and rejects other "
                     "values with HTTP 400 (contract M4).",
+                    confidence=_model_confidence(call, GQ014.default_confidence),
                 )
         if not _is_chat(call):
             continue
@@ -813,10 +838,11 @@ def reasoning_params(index: RepoIndex, ctx: RuleContext) -> Iterator[Finding]:
             yield ctx.finding(
                 GQ014,
                 call,
-                f"reasoning_format with model {_shown(found[0])}: Groq documents "
+                f"reasoning_format with model {_shown_model(call, found[0])}: Groq documents "
                 f"reasoning_format as not supported on GPT-OSS models (contract M5, catalogue "
                 f"of {DATE}); the status code is [UNVERIFIED].",
                 severity=Severity.MEDIUM,
+                confidence=_model_confidence(call, GQ014.default_confidence),
             )
         include = call.params.get("include_reasoning")
         if include is not None and not isinstance(include, Unknown):

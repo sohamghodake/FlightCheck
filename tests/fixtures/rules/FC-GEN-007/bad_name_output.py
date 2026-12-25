@@ -1,4 +1,4 @@
-"""FC-GEN-007 bad (low confidence): output is a name that may hold a dict."""
+"""FC-GEN-007 bad (low severity and confidence): output is a name that may hold a dict."""
 
 
 # INTENTIONALLY FLAWED FIXTURE: the tool output may not be a string.

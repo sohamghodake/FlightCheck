@@ -51,7 +51,8 @@ expectations in `tests/fixtures/expected_findings.json`.
 Phase G3, ADR-037. Category `groq-contract`; every row cites docs/GROQ_CONTRACT.md, read
 **18 Nov 2026**. Model facts (limits, JSON-schema support, reasoning values, tiers) come from
 `core.config.GROQ_MODELS`, a catalogue dated 18 Nov 2026; messages of FC-GQ-005/006/011/014 carry
-that date. Only literal values are inspected (`tools` also one hop). A parameter
+that date. Only literal values are inspected (`tools` and `model` also one hop; a `high` confidence
+then becomes `medium`). A parameter
 Groq documents as unsupported (FC-GQ-002, 004, 010) is still flagged when its value is a
 variable, one confidence level lower.
 
@@ -59,10 +60,10 @@ variable, one confidence level lower.
 | --------- | ----- | --------- | --------------------- | --- | ------------ |
 | FC-GQ-001 | `store=True` on `/responses` | Responses call with literal `store` `True`. Groq documents `store` as not supported yet, accepting only `false`/`null`; `true` got HTTP 400 live (observed once). | high / high | Remove it (Groq's default is `false`); replay history in `input`. | R4, R5 |
 | FC-GQ-002 | `previous_response_id` used | Responses call passing `previous_response_id` with any value except literal `None`. Not stateful; the response field is always null; HTTP 400 live (observed once). | high / high (literal), high / medium (variable) | Remove it; send prior turns and `output` items in `input`. | R4, R6 |
-| FC-GQ-003 | Unsupported hosted or built-in tool | `tools` (literal or one hop), both endpoints: a `type` other than `function`, `mcp`, `browser_search`, `code_interpreter`; or a built-in tool (`browser_search`, `code_interpreter`) with a literal model other than `openai/gpt-oss-20b`/`-120b`. | high / high (literal), high / medium (one hop) | Use your own function tools, or a GPT-OSS model for built-in tools. | R9, T8 |
+| FC-GQ-003 | Unsupported hosted or built-in tool | `tools` (literal or one hop), both endpoints: a `type` other than `function`, `mcp`, `browser_search`, `code_interpreter`; or a built-in tool (`browser_search`, `code_interpreter`) with a literal or one-hop model other than `openai/gpt-oss-20b`/`-120b`. | high / high (literal), high / medium (one hop) | Use your own function tools, or a GPT-OSS model for built-in tools. | R9, T8 |
 | FC-GQ-004 | Unsupported Responses parameter | Responses call with `include`, `safety_identifier`, `prompt_cache_key` or `prompt` (not `None`). Not `truncation` (accepted live, R7). Live, once each: `include` and `prompt` got HTTP 400; `safety_identifier` and `prompt_cache_key` were accepted. | medium, or low when only accepted parameters are sent / high (literal), medium (variable) | Remove them. | R4 (P1) |
-| FC-GQ-005 | Output budget above the model's maximum | Literal model in the catalogue and literal `max_completion_tokens`/`max_tokens` (Chat) or `max_output_tokens` (Responses) above its max completion tokens (e.g. 65 536 GPT-OSS, 32 768 Llama 3.3 70B, 16 384 Qwen 3.8). | medium / high | Stay within the model's maximum (Responses: includes reasoning). | §1.8 |
-| FC-GQ-006 | Model not in Groq's catalogue, decommissioned or preview | Literal `model`: decommissioned ID (`GROQ_DECOMMISSIONED_MODELS`) → high/high ("requests return errors"); not in the catalogue → medium/medium; `llama-3.3-70b-versatile`/`llama-3.1-8b-instant` (Enterprise-only, shut down for free/developer tiers 16 Aug 2026) → low/high; preview model → info/high. | see detection | A production model from Groq's models page or `GET /models`. | §1.8, M1, M2 |
+| FC-GQ-005 | Output budget above the model's maximum | Literal or one-hop model in the catalogue and literal `max_completion_tokens`/`max_tokens` (Chat) or `max_output_tokens` (Responses) above its max completion tokens (e.g. 65 536 GPT-OSS, 32 768 Llama 3.3 70B, 16 384 Qwen 3.8). | medium / high | Stay within the model's maximum (Responses: includes reasoning). | §1.8 |
+| FC-GQ-006 | Model not in Groq's catalogue, decommissioned or preview | Literal or one-hop `model`: decommissioned ID (`GROQ_DECOMMISSIONED_MODELS`) → high/high ("requests return errors"); not in the catalogue → medium/medium; `llama-3.3-70b-versatile`/`llama-3.1-8b-instant` (Enterprise-only, shut down for free/developer tiers 16 Aug 2026) → low/high; preview model → info/high. | see detection | A production model from Groq's models page or `GET /models`. | §1.8, M1, M2 |
 | FC-GQ-007 | Chat parameter rejected by Groq | Chat call with `logprobs`, `logit_bias` or `top_logprobs` given a literal other than `None`/`False` (`logprobs=False` was accepted live). Documented 400. | high / high | Remove them. | C2 |
 | FC-GQ-008 | `n` other than 1 | Chat call with a literal integer `n` ≠ 1. Documented 400. | high / high | Drop `n`; make separate requests. | C4 |
 | FC-GQ-009 | Chat parameter Groq does not support | Chat call with a non-zero literal `frequency_penalty`/`presence_penalty` (accepted live, assume no effect), or literal non-empty `metadata` or `store=True` (HTTP 400 live, observed once each). | low / medium; medium / medium with `metadata` or `store=True` | Remove them. | C5 (P1) |
@@ -104,7 +105,7 @@ sites get provider-neutral wording and no documentation link (ADR-040).
 | FC-GEN-004 | No error handling around the API call          | Call site not lexically inside a `try` body in its function (`except`, `else` and `finally` blocks do not protect).                                                                                                               | medium / medium; low if the function is decorated (possible retry decorator) | Catch provider errors; bounded retry with back-off on 503; no retry on other 4xx; surface `request_id`. |
 | FC-GEN-005 | Client constructed without an explicit timeout | `openai.OpenAI`/`AsyncOpenAI`, `groq.Groq`/`AsyncGroq`, `httpx(2).Client`/`AsyncClient` without `timeout=`, and no `.with_options(timeout=…)` in the file. The message states each library's own default: OpenAI SDK 10 minutes **[VERIFIED]**; groq SDK 60 s total, 5 s connect (contract K5), so groq clients get only an info note (ADR-037). | low / high; info / high (groq SDK) | `OpenAI(..., timeout=httpx2.Timeout(300.0, connect=10.0))`; `Groq(..., timeout=httpx.Timeout(60.0, connect=10.0))` (recommendations). |
 | FC-GEN-006 | Tool arguments parsed without error handling   | `json.loads(<expr>.arguments)` (or of a name bound one hop to `<expr>.arguments`) not inside a `try` catching `JSONDecodeError`, `ValueError`, `Exception` or `BaseException`.                                                   | medium / medium                          | Parse inside `try`, validate against the schema, return an error string as the tool output.                   |
-| FC-GEN-007 | Tool result `output` is not a string           | Dict literal with `"type": "function_call_output"` whose `"output"` (Chat: `"role": "tool"` whose `"content"`) is a dict/list/tuple/set or non-string constant, or a bare name / call other than `json.dumps`, `str`, `repr`, `"…".format`, `"…".join`. | high / high (literal); high / low (name or call) | `"output": json.dumps(result)` with the matching `call_id`.                                       |
+| FC-GEN-007 | Tool result `output` is not a string           | Dict literal with `"type": "function_call_output"` whose `"output"` (Chat: `"role": "tool"` whose `"content"`) is a dict/list/tuple/set or non-string constant, or a bare name / call other than `json.dumps`, `str`, `repr`, `"…".format`, `"…".join`. | high / high (literal); low / low (name or call: it may already be a string) | `"output": json.dumps(result)` with the matching `call_id`.                                       |
 
 Reserved (P1, not implemented): **FC-GEN-008** (tool calls executed without checking completion),
 **FC-GEN-009** (unbounded retry loop).
@@ -254,6 +255,11 @@ These are copied from plan §16.2 and ADR-011. A plain-text version is shown in 
 - **One-hop container literals** (FC-GQ-003, FC-GQ-011, FC-GQ-018): `tools=TOOLS` is followed only to a
   list/dict/tuple literal bound to `TOOLS` in the same function, an enclosing function or the
   module, before the call in source order.
+- **One-hop model names** (FC-GQ-003, 005, 006, 011, 014; ADR-041): `model=MODEL` is followed only to a
+  string constant bound to `MODEL` in the same places of the same file. Not followed: a name another
+  function declares `global`/`nonlocal`, a parameter (also with a constant as its default), an
+  attribute (`self.model`), an import from another module, an environment variable or its default.
+  With `if`/`else` bindings the last one counts. A constant is not used to detect the provider.
 - **Only literal values are inspected.** `store=cfg.store` is unknown and never produces a
   contract violation.
 - **No inter-procedural data flow**, no type inference, no evaluation of decorators, dynamic

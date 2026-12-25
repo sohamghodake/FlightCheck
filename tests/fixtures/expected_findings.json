@@ -131,7 +131,7 @@
       {
         "rule_id": "FC-GEN-007",
         "line": 6,
-        "severity": "high",
+        "severity": "low",
         "confidence": "low",
         "kind": "static"
       }
@@ -335,6 +335,15 @@
     ],
     "FC-GQ-005/good_budget_at_limit.py": [],
     "FC-GQ-005/good_model_from_env.py": [],
+    "FC-GQ-006/bad_constant_model.py": [
+      {
+        "rule_id": "FC-GQ-006",
+        "line": 13,
+        "severity": "high",
+        "confidence": "medium",
+        "kind": "static"
+      }
+    ],
     "FC-GQ-006/bad_decommissioned.py": [
       {
         "rule_id": "FC-GQ-006",
@@ -362,6 +371,7 @@
         "kind": "static"
       }
     ],
+    "FC-GQ-006/good_model_set_elsewhere.py": [],
     "FC-GQ-006/good_preview_model.py": [
       {
         "rule_id": "FC-GQ-006",
@@ -765,7 +775,22 @@
       "groq_bad_builtin_tools": {
         "clean": false,
         "files": {
-          "main.py": []
+          "main.py": [
+            {
+              "rule_id": "FC-GQ-003",
+              "line": 24,
+              "severity": "high",
+              "confidence": "medium",
+              "kind": "static"
+            },
+            {
+              "rule_id": "FC-GQ-006",
+              "line": 24,
+              "severity": "info",
+              "confidence": "medium",
+              "kind": "static"
+            }
+          ]
         }
       },
       "groq_bad_hardcoded_base_url": {
